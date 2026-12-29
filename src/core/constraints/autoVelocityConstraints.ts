@@ -1701,19 +1701,21 @@ function solveRuntimeValidatedConstraints(
   );
   const turnedOnArrival = finalTurnChangesSearch
     ? searchRotationConstraints(variables, seed, (values, stable) => {
-        const result = evaluate(values, stable);
+        const evaluated = evaluate(values, stable);
         return {
-          ...result,
-          feasible: result.feasible && !result.turnsAfterArrival,
+          ...evaluated,
+          feasible: evaluated.feasible && !evaluated.turnsAfterArrival,
+          evaluated,
         };
       })
     : null;
+  const alternative = turnedOnArrival?.result.evaluated;
   const winner =
-    turnedOnArrival &&
-    turnedOnArrival.result.finishTimeS < search.result.finishTimeS &&
-    turnedOnArrival.result.translationFeasible &&
-    (turnedOnArrival.result.feasible || !search.result.feasible)
-      ? turnedOnArrival.result
+    alternative &&
+    alternative.finishTimeS < search.result.finishTimeS &&
+    alternative.translationFeasible &&
+    (alternative.feasible || !search.result.feasible)
+      ? alternative
       : search.result;
   return {
     path: winner.path,

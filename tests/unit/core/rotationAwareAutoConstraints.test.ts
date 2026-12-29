@@ -486,6 +486,48 @@ describe("a late final turn", () => {
     },
   );
 
+  it("keeps the faster limits when a manual last-leg limit makes the turn late", () => {
+    const waypoint = (
+      x_meters: number,
+      y_meters: number,
+      rotation_radians: number,
+    ) =>
+      createWaypoint({
+        translation_target: createTranslationTarget({ x_meters, y_meters }),
+        rotation_target: createRotationTarget({ rotation_radians }),
+      });
+    const path = createPathModel({
+      path_elements: [
+        waypoint(0, 0, 0),
+        waypoint(2, -1.5, -1.5),
+        waypoint(4, -0.5, 0.8),
+        createRotationTarget({ t_ratio: 0.9 }),
+        waypoint(5, 1, 2.5),
+      ],
+      ranged_constraints: [
+        {
+          key: "max_velocity_meters_per_sec",
+          value: 2,
+          start_ordinal: 4,
+          end_ordinal: 4,
+        },
+      ],
+    });
+    const slowTurning = {
+      default_max_velocity_meters_per_sec: 4.5,
+      default_max_acceleration_meters_per_sec2: 12,
+      default_max_velocity_deg_per_sec: 180,
+      default_max_acceleration_deg_per_sec2: 360,
+    };
+    expect(run(path, slowTurning).simulation.total_time_s).toBeLessThan(6.25);
+    expect(
+      generateAutoVelocityProfile(path, slowTurning).diagnostics
+        .rotationFeasibility,
+    ).toSatisfy((turns: { passed: boolean }[]) =>
+      turns.every((turn) => turn.passed),
+    );
+  });
+
   it("treats a repeated final heading as one turn", () => {
     const end = halfTurn(4).path_elements[1]!;
     const start = halfTurn(4).path_elements[0]!;
