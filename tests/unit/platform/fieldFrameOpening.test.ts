@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { FieldFrameAnswer } from "../../../src/core/io/fieldFrame";
+import { markOnly } from "../../../src/core/io/fieldFrameFiles";
 import { autoVelocityStatusForPath } from "../../../src/core/constraints/autoVelocityApply";
 import type { Project } from "../../../src/core/model/project";
 import type { PathElementEdit } from "../../../src/core/model/projectPathEdits";
@@ -286,7 +287,7 @@ describe("unsaved edits left behind by v1.0.0", () => {
     expect(anchors(reopened?.project)?.[0]).toEqual([
       1.57,
       1.535,
-      0.7854 - Math.PI,
+      0.7854 + 3.14159 - 2 * Math.PI,
     ]);
     expect(storage.getItem(journalKey)).toBeNull();
   });
@@ -308,12 +309,12 @@ describe("unsaved edits left behind by v1.0.0", () => {
 
 describe("headings in a converted project", () => {
   const saved = 3.14159;
-  const exactEnd = saved - Math.PI;
+  const exactEnd = saved + saved - 2 * Math.PI;
 
   it("keeps the turn the path file had when the linked target was not rounded", async () => {
     const { store, files } = await openHalfTurn();
 
-    expect(headingsIn(files())).toEqual([Math.PI, exactEnd]);
+    expect(headingsIn(files())).toEqual([saved, exactEnd]);
     expect(store.getState().project?.linked_targets).toMatchObject([
       { rotation_radians: exactEnd },
     ]);
@@ -329,7 +330,7 @@ describe("headings in a converted project", () => {
     });
     await store.getState().saveWorkspace();
     await store.getState().reloadFromDisk();
-    expect(headingsIn(files())).toEqual([Math.PI, exactEnd]);
+    expect(headingsIn(files())).toEqual([saved, exactEnd]);
 
     edit(store, { kind: "rotation", index: 0, rotationRadians: Math.PI / 3 });
     await store.getState().saveWorkspace();
@@ -337,7 +338,7 @@ describe("headings in a converted project", () => {
 
     store.getState().undo();
     await store.getState().saveWorkspace();
-    expect(headingsIn(files())).toEqual([Math.PI, exactEnd]);
+    expect(headingsIn(files())).toEqual([saved, exactEnd]);
 
     store.getState().redo();
     await store.getState().saveWorkspace();
@@ -351,7 +352,7 @@ describe("headings in a converted project", () => {
     await store.getState().saveWorkspace();
     await store.getState().reloadFromDisk();
 
-    expect(headingsIn(files())).toEqual([Math.PI, 1.0472]);
+    expect(headingsIn(files())).toEqual([saved, 1.0472]);
     expect(store.getState().project?.linked_targets).toMatchObject([
       { rotation_radians: 1.0472 },
     ]);
@@ -365,9 +366,15 @@ describe("headings in a converted project", () => {
     store.getState().duplicatePath(pathId, "Copy");
     await store.getState().saveWorkspace();
 
-    const expected = [Math.PI, exactEnd, exactEnd];
+    const expected = [saved, exactEnd, exactEnd];
     expect(headingsIn(files())).toEqual(expected);
     expect(headingsIn(files(), "paths/Copy.json")).toEqual(expected);
+  });
+
+  it("keeps a hand-converted path file when its linked target was not rounded", async () => {
+    const { files } = await openHalfTurn(markOnly);
+
+    expect(headingsIn(files())).toEqual([0, saved]);
   });
 
   it("reads headings an archive had not rounded yet as the old path file would have", async () => {
@@ -387,7 +394,7 @@ describe("headings in a converted project", () => {
           ? element.rotation_target.rotation_radians
           : null,
       ),
-    ).toEqual([Math.PI, exactEnd]);
+    ).toEqual([saved, exactEnd]);
   });
 
   function halfTurn(end: number) {
@@ -398,7 +405,7 @@ describe("headings in a converted project", () => {
     }));
   }
 
-  async function openHalfTurn() {
+  async function openHalfTurn(answer = fromBlueCorner) {
     const record = savedRecord();
     const storage = savedByV1();
     storage.setItem(
@@ -444,7 +451,7 @@ describe("headings in a converted project", () => {
     const store = createProjectStore();
     store
       .getState()
-      .setProjectIoService(service(storage, new ScriptedGate(fromBlueCorner)));
+      .setProjectIoService(service(storage, new ScriptedGate(answer)));
     await store.getState().initializeWorkspace();
     const files = () =>
       (
@@ -485,11 +492,11 @@ const originalAnchors = [
   [10.9, 5.5, 0.7854],
 ];
 const convertedAnchors = [
-  [2.57, 1.535, 0.7854 - Math.PI],
+  [2.57, 1.535, 0.7854 + 3.14159 - 2 * Math.PI],
   [1.27, 0.035],
-  [2.35619 - Math.PI],
+  [2.35619 + 3.14159 - 2 * Math.PI],
   [-1.33, 0.035],
-  [-2.63, -1.465, 0.7854 - Math.PI],
+  [-2.63, -1.465, 0.7854 + 3.14159 - 2 * Math.PI],
 ];
 
 const browserStorage = JSON.parse(fixture("browser-storage.json")) as Record<

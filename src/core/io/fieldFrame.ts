@@ -409,11 +409,10 @@ function withDefaults(
 }
 
 function oppositeHeading(radians: number): number {
-  const heading =
-    Math.abs(radians) <= Math.PI
-      ? radians
-      : Math.atan2(Math.sin(radians), Math.cos(radians));
-  return heading > 0 ? heading - Math.PI : heading + Math.PI;
+  let heading = roundToBLinePrecision(radians) + savedHalfTurn;
+  while (heading > Math.PI) heading -= 2 * Math.PI;
+  while (heading <= -Math.PI) heading += 2 * Math.PI;
+  return heading;
 }
 
 function objectOrEmpty(value: unknown): Record<string, unknown> {
@@ -424,6 +423,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const savedHalfTurn = roundToBLinePrecision(Math.PI);
 const archiveVersionKey = "bline_project_schema_version";
 const poseKeys = ["x_meters", "y_meters", "rotation_radians"] as const;
 const positionDefaults = { x_meters: 0, y_meters: 0 };

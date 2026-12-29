@@ -171,7 +171,7 @@ describe("converting documents", () => {
               start_pose: {
                 x_meters: 7,
                 y_meters: 2,
-                rotation_radians: Math.PI,
+                rotation_radians: 3.14159,
               },
             },
             linked_targets: [{ element_index: 0, target_id: "t" }],
@@ -184,7 +184,7 @@ describe("converting documents", () => {
           kind: "waypoint",
           x_meters: 8.27,
           y_meters: 4.035,
-          rotation_radians: 1.5708 - Math.PI,
+          rotation_radians: 1.5708 + 3.14159 - 2 * Math.PI,
         },
         {
           target_id: "u",
@@ -259,39 +259,6 @@ describe("converting documents", () => {
 });
 
 describe("half turns", () => {
-  test.each(cases.half_turns)("shared case: $name", (entry) => {
-    const tolerance = cases.tolerances.converted_heading_radians;
-    const first = converted([
-      entry.blue_corner.start_radians,
-      entry.blue_corner.end_radians,
-    ]);
-    const second = open(save(open(save(first))));
-
-    for (const path of [first, second]) {
-      const [start, end] = headings(path);
-      expect(
-        headingGap(start, entry.field_center.start_radians),
-      ).toBeLessThanOrEqual(tolerance);
-      expect(
-        headingGap(end, entry.field_center.end_radians),
-      ).toBeLessThanOrEqual(tolerance);
-      expect(direction([start, end])).toBe(Math.sign(entry.turn_degrees));
-    }
-  });
-
-  test("a turn typed in whole degrees is never an exact tie", () => {
-    for (let degrees = -180; degrees <= 180; degrees += 1) {
-      const turn: [number, number] = [
-        headingFromDegrees(degrees),
-        headingFromDegrees(degrees > 0 ? degrees - 180 : degrees + 180),
-      ];
-      expect(
-        Math.PI - Math.abs(shortestAngularDistance(turn[1], turn[0])),
-        `turn from ${degrees}`,
-      ).toBeGreaterThan(1e-7);
-    }
-  });
-
   const turns = Array.from({ length: 360 }, (_, degrees) => {
     const start = degrees > 180 ? degrees - 360 : degrees;
     const end = start > 0 ? start - 180 : start + 180;
@@ -330,6 +297,94 @@ describe("half turns", () => {
   };
   const direction = ([start, end]: [number, number]) =>
     Math.sign(shortestAngularDistance(end, start));
+
+  test.each(cases.half_turns)("shared case: $name", (entry) => {
+    const tolerance = cases.tolerances.converted_heading_radians;
+    const first = converted([
+      entry.blue_corner.start_radians,
+      entry.blue_corner.end_radians,
+    ]);
+    const second = open(save(open(save(first))));
+
+    for (const path of [first, second]) {
+      const [start, end] = headings(path);
+      expect(
+        headingGap(start, entry.field_center.start_radians),
+      ).toBeLessThanOrEqual(tolerance);
+      expect(
+        headingGap(end, entry.field_center.end_radians),
+      ).toBeLessThanOrEqual(tolerance);
+      expect(direction([start, end])).toBe(Math.sign(entry.turn_degrees));
+    }
+  });
+
+  test.each(cases.half_turns_with_one_edited_heading)(
+    "shared case: $name",
+    (entry) => {
+      const expected = [
+        entry.field_center.start_radians,
+        entry.field_center.end_radians,
+      ] as [number, number];
+      const written = open(
+        JSON.stringify({
+          path_elements: { field_center: oldPath(expected).path_elements },
+        }),
+      );
+      const reopened = headings(open(save(open(save(written)))));
+
+      reopened.forEach((heading, index) =>
+        expect(headingGap(heading, expected[index])).toBeLessThanOrEqual(
+          cases.tolerances.converted_heading_radians,
+        ),
+      );
+      expect(direction(reopened)).toBe(Math.sign(entry.turn_degrees));
+    },
+  );
+
+  test("no half turn is an exact tie, whichever headings were converted or typed", () => {
+    for (const [start, end] of turns) {
+      const typed = [
+        headingFromDegrees((start * 180) / Math.PI),
+        headingFromDegrees((end * 180) / Math.PI),
+      ];
+      const moved = headings(converted([end, start]));
+      for (const from of [typed[0], moved[0]]) {
+        for (const to of [typed[1], moved[1]]) {
+          expect(
+            Math.PI - Math.abs(shortestAngularDistance(to, from)),
+            `turn from ${from} to ${to}`,
+          ).toBeGreaterThan(1e-7);
+        }
+      }
+    }
+  });
+
+  test.each([
+    { field: "rotational", flip: (h: number) => h + Math.PI, sign: 1 },
+    { field: "mirrored", flip: (h: number) => Math.PI - h, sign: -1 },
+  ])(
+    "red matches blue on a $field field after one heading is edited",
+    ({ flip, sign }) => {
+      for (const [start, end] of turns) {
+        const typed = [start, end].map((heading) =>
+          headingFromDegrees(Math.round((heading * 180) / Math.PI)),
+        ) as [number, number];
+        const moved = headings(converted([end, start]));
+        const paths: [number, number][] = [
+          moved,
+          [typed[0], moved[1]],
+          [moved[0], typed[1]],
+          typed,
+        ];
+        for (const path of paths) {
+          expect(
+            direction([flip(path[0]), flip(path[1])]),
+            `turn from ${path[0]} to ${path[1]}`,
+          ).toBe(sign * direction(path));
+        }
+      }
+    },
+  );
 
   test("never reverses a turn, however often the path is saved and reopened", () => {
     for (const turn of turns) {
