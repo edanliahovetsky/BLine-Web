@@ -668,6 +668,7 @@ export class StorageProjectIoService implements ProjectIoService {
           ...unstated,
           sourceId: `recovered:${project.project_id}`,
           sourceName: `${project.display_name} (unsaved edits)`,
+          storedProjectId: null,
         })) ??
         null);
     if (!answer) return null;
@@ -699,6 +700,7 @@ export class StorageProjectIoService implements ProjectIoService {
       }
       const request = {
         ...error.unstated,
+        storedProjectId: error.unstated.recordedField.projectId,
         sourceId: storageId,
         sourceName:
           storedName ??
@@ -749,6 +751,7 @@ export class StorageProjectIoService implements ProjectIoService {
       ...unstated,
       sourceId: `import:${sourceName}`,
       sourceName,
+      storedProjectId: null,
     };
     const answer = await this.fieldFrameGate.ask(request);
     if (!answer) throw new ProjectImportCancelledError();

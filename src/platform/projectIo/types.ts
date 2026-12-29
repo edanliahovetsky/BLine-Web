@@ -121,6 +121,7 @@ export interface ProjectImportOptions {
 export interface FieldFrameRequest extends UnstatedFieldFrame {
   sourceId: string;
   sourceName: string;
+  storedProjectId: string | null;
 }
 
 export type OriginalProjectLocation =

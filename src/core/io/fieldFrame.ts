@@ -45,7 +45,7 @@ export interface RecordedField {
 export interface UnstatedFieldFrame {
   pathCount: number;
   example: UnstatedFrameExample | null;
-  farthest: { x_meters: number; y_meters: number };
+  range: Record<"x_meters" | "y_meters", { min: number; max: number }>;
   recordedField: RecordedField;
 }
 
@@ -107,7 +107,10 @@ export function findUnstatedFieldFrame(
   let found = false;
   let pathCount = 0;
   let example: UnstatedFrameExample | null = null;
-  const farthest = { x_meters: 0, y_meters: 0 };
+  const range = {
+    x_meters: { min: 0, max: 0 },
+    y_meters: { min: 0, max: 0 },
+  };
   for (const { name, content } of documents) {
     visitUnstatedPoses(content, name, false, {
       path: () => {
@@ -117,7 +120,8 @@ export function findUnstatedFieldFrame(
         found = true;
         example ??= { name: owner, pose };
         for (const axis of ["x_meters", "y_meters"] as const) {
-          farthest[axis] = Math.max(farthest[axis], Math.abs(pose[axis]));
+          range[axis].min = Math.min(range[axis].min, pose[axis]);
+          range[axis].max = Math.max(range[axis].max, pose[axis]);
         }
       },
     });
@@ -126,7 +130,7 @@ export function findUnstatedFieldFrame(
     ? {
         pathCount,
         example,
-        farthest,
+        range,
         recordedField: findRecordedField(documents),
       }
     : null;

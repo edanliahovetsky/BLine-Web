@@ -11,6 +11,7 @@ import {
   type FieldFrameAnswer,
   type FieldSize,
   type RecordedField,
+  type UnstatedFieldFrame,
   type UnstatedFrameExample,
 } from "../../core/io/fieldFrame";
 import type {
@@ -36,19 +37,24 @@ export function FieldFrameQuestionDialog({
   const id = useId();
   const dialogRef = useDialogFocusTrap<HTMLFormElement>();
   const [frame, setFrame] = useState<FieldFrameAnswer["frame"] | null>(null);
-  const [keepOffField, setKeepOffField] = useState(false);
+  const [confirmedChoice, setConfirmedChoice] = useState<string | null>(null);
   const fields = drawnFields(fieldBackgrounds, request.recordedField);
-  const [fieldId, setFieldId] = useState(() =>
-    knownField(request.recordedField, fields),
-  );
-  const offField = !fields.some(({ size }) => fitsCentered(request, size));
+  const [fieldId, setFieldId] = useState(() => knownField(request, fields));
   const field = fields.find(({ value }) => value === fieldId)?.size;
-  const answer: FieldFrameAnswer | null =
-    frame === "field-center" && (!offField || keepOffField)
+  const choice = `${frame}:${fieldId}`;
+  const offField =
+    frame === "field-center"
+      ? !fields.some(({ size }) => fitsCentered(request.range, size))
+      : frame === "blue-corner" && field
+        ? !fitsFromCorner(request.range, field)
+        : false;
+  const given: FieldFrameAnswer | null =
+    frame === "field-center"
       ? { frame }
       : frame === "blue-corner" && field
         ? { frame, field }
         : null;
+  const answer = offField && confirmedChoice !== choice ? null : given;
 
   useEffect(() => {
     dialogRef.current?.querySelector<HTMLInputElement>("input")?.focus();
@@ -133,22 +139,25 @@ export function FieldFrameQuestionDialog({
               way on red.
             </p>
           ) : null}
-          {frame === "field-center" && offField ? (
+          {offField ? (
             <label className="field-frame-dialog__warning">
               <input
                 type="checkbox"
-                checked={keepOffField}
-                onChange={(event) => setKeepOffField(event.target.checked)}
+                checked={confirmedChoice === choice}
+                onChange={(event) =>
+                  setConfirmedChoice(event.target.checked ? choice : null)
+                }
               />
               <span>
                 <strong>Some points would be off the field.</strong>
-                These may still be blue corner numbers. Check this box to keep
-                them anyway.
+                {frame === "field-center"
+                  ? "These may still be blue corner numbers. Check this box to keep them anyway."
+                  : "These may already be center numbers. Check this box to convert them anyway."}
               </span>
             </label>
           ) : null}
-          {answer && request.example ? (
-            <FrameExample example={request.example} answer={answer} />
+          {given && request.example ? (
+            <FrameExample example={request.example} answer={given} />
           ) : null}
           <p className="field-frame-dialog__aside">
             Is your robot code still on 2026 BLine? Choose Not now and keep
@@ -232,8 +241,12 @@ export function FieldFrameNotice({
             </code>
           ) : null}
           <p>
-            <strong>Picked the wrong answer?</strong> Import the original and
-            choose again.
+            <strong>Picked the wrong answer?</strong>{" "}
+            {original.kind === "browser"
+              ? "Download the original and unzip it if it’s a .zip. Import it from File > Import / Export, then choose again."
+              : original.kind === "folder"
+                ? "Copy those files back over the project’s files, open the project again and choose again."
+                : "Import the file again and choose again."}
           </p>
           <p>
             <strong>Don’t open these files in older editors.</strong> Older
@@ -322,10 +335,11 @@ function drawnFields(
 }
 
 function knownField(
-  { fieldId, projectId }: RecordedField,
+  { recordedField: { fieldId }, storedProjectId }: FieldFrameRequest,
   fields: readonly DrawnField[],
 ): string | null {
-  const selected = projectId && selectedFieldBackgroundForProject(projectId);
+  const selected =
+    storedProjectId && selectedFieldBackgroundForProject(storedProjectId);
   return (
     [selected, fieldId].find((id) =>
       fields.some(({ value }) => value === id),
@@ -334,16 +348,24 @@ function knownField(
 }
 
 function fitsCentered(
-  { farthest }: FieldFrameRequest,
+  { x_meters, y_meters }: UnstatedFieldFrame["range"],
   { length_meters, width_meters }: FieldSize,
 ): boolean {
-  return (
-    farthest.x_meters <= length_meters / 2 + offFieldToleranceMeters &&
-    farthest.y_meters <= width_meters / 2 + offFieldToleranceMeters
-  );
+  const fits = ({ min, max }: { min: number; max: number }, size: number) =>
+    Math.max(-min, max) <= size / 2 + 0.01;
+  return fits(x_meters, length_meters) && fits(y_meters, width_meters);
 }
 
-const offFieldToleranceMeters = 0.01;
+function fitsFromCorner(
+  { x_meters, y_meters }: UnstatedFieldFrame["range"],
+  { length_meters, width_meters }: FieldSize,
+): boolean {
+  const fits = ({ min, max }: { min: number; max: number }, size: number) =>
+    min >= -slightlyOffFieldMeters && max <= size + slightlyOffFieldMeters;
+  return fits(x_meters, length_meters) && fits(y_meters, width_meters);
+}
+
+const slightlyOffFieldMeters = 0.25;
 
 function pathCountLabel(count: number): string {
   if (count === 0) return "Linked targets";

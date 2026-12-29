@@ -46,6 +46,20 @@ function drawnOn(page: Page) {
   });
 }
 
+async function importPath(page: Page, text: string) {
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import / Export" }).click();
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Import Path..." }).click();
+  await (
+    await choosing
+  ).setFiles({
+    name: "Older.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(text),
+  });
+}
+
 async function anchors(page: Page) {
   return page.evaluate(async () => {
     const { projectStore, activePathForProjectStore } = await import(
@@ -161,7 +175,10 @@ test("finds the field a desktop folder was drawn on by its project, not its loca
   page,
 }) => {
   await page.goto("/");
-  await expect(page.getByTestId("start-center")).toBeVisible();
+  await expect(page.getByTestId("start-center")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
   await page.evaluate(async () => {
     const { rememberSelectedFieldBackground } = await import(
       /* @vite-ignore */ "/src/userData/index.ts" as string
@@ -175,7 +192,8 @@ test("finds the field a desktop folder was drawn on by its project, not its loca
       sourceName: "autos",
       pathCount: 1,
       example: null,
-      farthest: { x_meters: 1, y_meters: 1 },
+      storedProjectId: "team-project",
+      range: { x_meters: { min: 0, max: 1 }, y_meters: { min: 0, max: 1 } },
       recordedField: {
         projectId: "team-project",
         fieldId: null,
@@ -205,7 +223,69 @@ test("asks again before keeping numbers that would be off the field", async ({
   await keep.click();
   await expect(
     page.getByRole("dialog", { name: "1 path marked as 2027" }),
-  ).toContainText("Picked the wrong answer? Import the original");
+  ).toContainText("Picked the wrong answer? Download the original");
+});
+
+test("asks again before converting numbers that already look centered", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Sample path/ }).click();
+  await expect(page.getByTestId("path-stage")).toBeVisible();
+  await importPath(
+    page,
+    JSON.stringify([
+      { type: "translation", x_meters: -5, y_meters: -2 },
+      { type: "translation", x_meters: -3, y_meters: 1 },
+    ]),
+  );
+  await chooseBlueCorner(page);
+  const convert = question(page).getByRole("button", { name: "Convert paths" });
+  await expect(convert).toBeDisabled();
+  const confirm = question(page).getByRole("checkbox", {
+    name: /These may already be center numbers/,
+  });
+  await confirm.check();
+  await expect(convert).toBeEnabled();
+
+  await question(page)
+    .getByRole("radio", { name: /The center of the field/ })
+    .check();
+  await expect(confirm).toHaveCount(0);
+  await question(page).getByRole("button", { name: "Keep numbers" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "1 path marked as 2027" }),
+  ).toBeVisible();
+});
+
+test("does not guess an imported project's field from the picture it has now", async ({
+  page,
+}) => {
+  await openWithSavedProject(page);
+  await chooseBlueCorner(page, "Reefscape 2025 (17.55");
+  await question(page).getByRole("button", { name: "Convert paths" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.evaluate(async (projectId) => {
+    const { rememberSelectedFieldBackground } = await import(
+      /* @vite-ignore */ "/src/userData/index.ts" as string
+    );
+    rememberSelectedFieldBackground(projectId, "frc2026-rebuilt");
+  }, browserStorage["bline-web:current-workspace"]);
+
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import / Export" }).click();
+  const choosing = page.waitForEvent("filechooser");
+  await page
+    .getByRole("menuitem", { name: "Import Project Archive..." })
+    .click();
+  await (
+    await choosing
+  ).setFiles({
+    name: "Again.bline-project.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(saved("archive.json")),
+  });
+  await chooseBlueCorner(page);
 });
 
 test("leaves a project alone when the user picks Not now", async ({ page }) => {
@@ -309,17 +389,7 @@ test("asks before importing one older path into a new project", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Done", exact: true }).click();
 
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Import / Export" }).click();
-  const choosing = page.waitForEvent("filechooser");
-  await page.getByRole("menuitem", { name: "Import Path..." }).click();
-  await (
-    await choosing
-  ).setFiles({
-    name: "Older.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(saved("path.json")),
-  });
+  await importPath(page, saved("path.json"));
   await chooseBlueCorner(page);
   await question(page).getByRole("button", { name: "Convert paths" }).click();
   await page.getByRole("button", { name: "Done", exact: true }).click();

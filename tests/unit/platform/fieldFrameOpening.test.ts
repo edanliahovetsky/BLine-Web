@@ -331,6 +331,7 @@ describe("desktop autos folders saved by v1.0.0", () => {
     expect(gate.requests).toMatchObject([
       {
         sourceId: "/team/autos",
+        storedProjectId: browserStorage["bline-web:current-workspace"],
         recordedField: {
           projectId: browserStorage["bline-web:current-workspace"],
           fieldId: null,
