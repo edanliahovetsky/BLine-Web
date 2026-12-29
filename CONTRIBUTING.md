@@ -2,24 +2,32 @@
 
 ## Branches and releases
 
-BLine Web 1.0 made the 2027 editor the stable release. Stable and preview
-development stay separate:
+All work goes through `dev`:
 
-| Branch       | Purpose                  | Publishing                                                               |
-| ------------ | ------------------------ | ------------------------------------------------------------------------ |
-| `main`       | Stable development (1.x) | Does not deploy the editor                                               |
-| `web-deploy` | Tested stable release    | [bline.run](https://bline.run/) and draft release downloads              |
-| `bline-2027` | Preview development      | Does not deploy the editor                                               |
-| `web-beta`   | Tested preview release   | [beta.bline.run](https://beta.bline.run/) and draft prerelease downloads |
+| Branch       | Purpose                                   | Publishing                                                               |
+| ------------ | ----------------------------------------- | ------------------------------------------------------------------------ |
+| `dev`        | Development; every pull request goes here | Does not deploy the editor                                               |
+| `main`       | Latest stable release                     | Does not deploy the editor                                               |
+| `web-beta`   | Tested preview release                    | [beta.bline.run](https://beta.bline.run/) and draft prerelease downloads |
+| `web-deploy` | Tested stable release                     | [bline.run](https://bline.run/) and draft release downloads              |
+| `bline-2027` | Archive of earlier 2027 preview work      | Does not deploy the editor                                               |
 
-Start changes from the development branch for the intended release line. Keep
-short-lived working branches local unless a remote branch is needed for an
-agreed contribution. Fixes for the stable editor start from `main`; features
-for the next version start from `bline-2027`.
+Start each change from `dev` and open its pull request into `dev`. `main` moves
+only when a tested `dev` commit becomes a stable release. Do not merge, rename or
+delete `bline-2027`; bring parts of it into `dev` as small pull requests.
 
-Preview work reaches `main` only when it is promoted as a stable release, never
-as housekeeping. After each stable release, merge `main` into `bline-2027` so
-previews carry the released fixes.
+Pull requests into `dev` run the quick checks on Linux. They leave out the
+browser, offline, BLine-Lib IO, optimizer corpus, Rust and desktop checks. Run
+the full suite on any pushed branch with:
+
+```sh
+gh workflow run ci.yml --ref <branch>
+```
+
+Run it when a change touches something the quick checks leave out. Always run it
+on the exact `dev` commit you plan to release, and wait for it to pass before
+promoting that commit. Pushing to `web-beta` or `web-deploy` runs it again before
+the draft release is prepared, but the website updates without waiting for it.
 
 Promote an exact tested candidate to its publishing branch only when a release
 is intended. A push to `web-deploy` or `web-beta` updates the corresponding
@@ -45,17 +53,14 @@ for validation and version metadata.
 
 ## Local checkouts
 
-Use separate worktrees when working on stable and preview concurrently. For
-example, from a clone with `main` checked out:
+Use a separate worktree for each change you work on at the same time. For example:
 
 ```sh
 git fetch origin
-git worktree add --track -b bline-2027 ../BLine-Web-2027 origin/bline-2027
+git worktree add --no-track -b my-change ../BLine-Web-my-change origin/dev
 ```
 
-If that local branch already exists, use `git worktree add ../BLine-Web-2027
-bline-2027` instead. Do not use a temporary directory for work that must survive
-a system cleanup.
+Do not use a temporary directory for work that must survive a system cleanup.
 
 Before deleting a working branch, verify that its commits are contained in a
 retained branch or preserve them in a verified local backup. Keep uncommitted
