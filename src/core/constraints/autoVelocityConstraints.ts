@@ -349,7 +349,7 @@ const nearStraightNoPreferenceRadians = (60 * Math.PI) / 180;
 const nearStraightBaseRadiusMeters = 0.3;
 const nearStraightVelocityLookaheadSeconds = 0.08;
 const nearStraightRadiusWeight = 12;
-const autoConstraintSolverVersion = 17;
+const autoConstraintSolverVersion = 18;
 const maxProfileCacheEntries = 32;
 const minPositive = 1e-9;
 const profileCache = new Map<string, AutoVelocityProfile>();
@@ -1463,26 +1463,23 @@ function solveRuntimeValidatedConstraints(
             setup.usableMaxAccelerationMps2,
             scoringWorkspace,
           );
-      const objectiveCost = jointSearchObjectiveCost(
-        scoringEvaluation,
-        candidateSetup.corners,
-        candidateSetup.segments,
-        caps,
-        candidateSetup.anchors.length,
-      );
+      const authoredPath: PathModel = {
+        ...candidatePath,
+        ranged_constraints: candidatePath.ranged_constraints.filter(
+          (constraint) =>
+            !(
+              constraint.key === "max_velocity_meters_per_sec" &&
+              constraint.source === "auto_velocity"
+            ),
+        ),
+      };
       // Validate the values that will actually be saved. Keep manual ranges,
       // minimum speeds and acceleration ranges, using the same local safety
       // margins as the translation score.
       const persistedPath: PathModel = {
-        ...candidatePath,
+        ...authoredPath,
         ranged_constraints: [
-          ...candidatePath.ranged_constraints.filter(
-            (constraint) =>
-              !(
-                constraint.key === "max_velocity_meters_per_sec" &&
-                constraint.source === "auto_velocity"
-              ),
-          ),
+          ...authoredPath.ranged_constraints,
           ...ordinals.map((ordinal) => ({
             key: "max_velocity_meters_per_sec" as const,
             value: caps.get(ordinal)!,
@@ -1561,7 +1558,7 @@ function solveRuntimeValidatedConstraints(
           reachedEnd && evaluation.handoffs.every((handoff) => handoff.passed);
         const rotation =
           translationPassed && !tank
-            ? evaluateRotationFeasibility(candidatePath, config, trace)
+            ? evaluateRotationFeasibility(authoredPath, config, trace)
             : [];
         const feasible =
           translationPassed && rotation.every((target) => target.passed);
@@ -1622,6 +1619,21 @@ function solveRuntimeValidatedConstraints(
           evaluation: { ...evaluation, reachedEnd, totalTimeS: timeS, trace },
         };
       });
+      const turnAfterArrivalS = Math.max(
+        ...results.map(
+          (result) => result.rotation.at(-1)?.turnAfterArrivalS ?? 0,
+        ),
+      );
+      const objectiveCost = jointSearchObjectiveCost(
+        {
+          ...scoringEvaluation,
+          totalTimeS: scoringEvaluation.totalTimeS + turnAfterArrivalS,
+        },
+        candidateSetup.corners,
+        candidateSetup.segments,
+        caps,
+        candidateSetup.anchors.length,
+      );
       const primary = results[0]!;
       const profile: AutoVelocityProfile = {
         anchors: candidateSetup.anchors,

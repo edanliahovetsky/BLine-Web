@@ -7,6 +7,7 @@ import {
   createPathModel,
   createRotationTarget,
   createTranslationTarget,
+  createWaypoint,
 } from "../../../../src/core/model/path";
 import type { SimulationTraceSample } from "../../../../src/core/sim";
 
@@ -143,6 +144,96 @@ describe("rotation feasibility along a translation trace", () => {
       evaluateRotationFeasibility(path, config, [sample(0, 0), sample(1, 1)])[0]
         ?.reason,
     ).toBe("unreached");
+  });
+});
+
+describe("a final turn that is still going on arrival", () => {
+  const config = {
+    default_max_velocity_deg_per_sec: 90,
+    default_max_acceleration_deg_per_sec2: 180,
+  };
+  const halfTurn = createWaypoint({
+    translation_target: createTranslationTarget({ x_meters: 4 }),
+    rotation_target: createRotationTarget({ rotation_radians: Math.PI }),
+  });
+  const stopping = createPathModel({
+    path_elements: [createTranslationTarget(), halfTurn],
+  });
+  const arrivesAfterOneSecond = [sample(0, 0), sample(1, 4)];
+
+  it("may finish in place, and reports how long that takes", () => {
+    const [turn] = evaluateRotationFeasibility(
+      stopping,
+      config,
+      arrivesAfterOneSecond,
+    );
+    expect(turn).toMatchObject({ passed: true, reason: "reachable" });
+    expect(turn?.turnAfterArrivalS).toBeCloseTo(1.5, 6);
+    expect(
+      evaluateRotationFeasibility(stopping, config, [
+        sample(0, 0),
+        sample(3, 4),
+      ])[0],
+    ).toMatchObject({ passed: true, turnAfterArrivalS: 0 });
+  });
+
+  it("has to be done on arrival when the path ends while moving", () => {
+    const pathWide = {
+      ...stopping,
+      constraints: { ...stopping.constraints, min_velocity_meters_per_sec: 1 },
+    };
+    const lastLegOnly = {
+      ...stopping,
+      ranged_constraints: [
+        {
+          key: "min_velocity_meters_per_sec" as const,
+          value: 1,
+          start_ordinal: 2,
+          end_ordinal: 2,
+        },
+      ],
+    };
+    for (const rolling of [pathWide, lastLegOnly])
+      expect(
+        evaluateRotationFeasibility(rolling, config, arrivesAfterOneSecond)[0],
+      ).toMatchObject({
+        passed: false,
+        reason: "insufficient-time",
+        turnAfterArrivalS: 0,
+      });
+  });
+
+  it("does not excuse a turn placed before the end of the path", () => {
+    const partWay = createPathModel({
+      path_elements: [
+        createTranslationTarget(),
+        createRotationTarget({ t_ratio: 0.8, rotation_radians: Math.PI }),
+        createTranslationTarget({ x_meters: 4 }),
+      ],
+    });
+    const waypointThenPoint = createPathModel({
+      path_elements: [
+        createTranslationTarget(),
+        halfTurn,
+        createTranslationTarget({ x_meters: 8 }),
+      ],
+    });
+    const thenAnotherHeading = {
+      ...partWay,
+      path_elements: [...partWay.path_elements.slice(0, 2), halfTurn],
+    };
+    for (const path of [partWay, waypointThenPoint, thenAnotherHeading])
+      expect(
+        evaluateRotationFeasibility(path, config, [
+          sample(0, 0),
+          sample(1, 4),
+          { ...sample(2, 8), segment_index: 1 },
+        ])[0],
+      ).toMatchObject({
+        passed: false,
+        reason: "insufficient-time",
+        turnAfterArrivalS: 0,
+      });
   });
 });
 

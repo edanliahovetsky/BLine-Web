@@ -333,3 +333,71 @@ it("keeps an achievable profiled heading fast and reports impossible manual timi
     impossible.profile.diagnostics.rotationFeasibility?.[0]?.availableTimeS,
   ).toBeLessThan(1);
 });
+
+describe("a late final turn", () => {
+  const lateTurnPath = (
+    ratio: number,
+    ending: "stops" | "rolls" | "continues",
+  ) => {
+    const path = createPathModel({
+      path_elements: [
+        createWaypoint({ rotation_target: createRotationTarget() }),
+        createRotationTarget({ t_ratio: ratio }),
+        createWaypoint({
+          translation_target: createTranslationTarget({ x_meters: 4 }),
+          rotation_target: createRotationTarget({ rotation_radians: Math.PI }),
+        }),
+        ...(ending === "continues"
+          ? [createTranslationTarget({ x_meters: 8 })]
+          : []),
+      ],
+    });
+    return ending === "rolls"
+      ? {
+          ...path,
+          ranged_constraints: [
+            {
+              key: "min_velocity_meters_per_sec" as const,
+              value: 0.1,
+              start_ordinal: 2,
+              end_ordinal: 2,
+            },
+          ],
+        }
+      : path;
+  };
+  const solve = (path: ReturnType<typeof lateTurnPath>) => {
+    const generated = refreshAutoVelocityConstraints(path, config, {
+      whenPresentOnly: false,
+    });
+    const simulation = simulatePathWithTrace(generated, config);
+    return {
+      totalTimeS: simulation.total_time_s,
+      endTheta: simulation.trace.at(-1)!.theta_rad,
+      turns: evaluateRotationFeasibility(generated, config, simulation.trace),
+    };
+  };
+
+  it("does not slow the leg down when the path stops there", () => {
+    for (const ratio of [0.5, 0.8, 0.98]) {
+      const { totalTimeS, endTheta, turns } = solve(
+        lateTurnPath(ratio, "stops"),
+      );
+      expect(totalTimeS).toBeLessThan(4.5);
+      expect(Math.abs(endTheta)).toBeCloseTo(Math.PI, 2);
+      expect(turns.at(-1)!.turnAfterArrivalS).toBeGreaterThan(0);
+    }
+  });
+
+  it("still fits the turn in before the end of a path that ends while moving", () => {
+    const { turns } = solve(lateTurnPath(0.5, "rolls"));
+    expect(turns.at(-1)).toMatchObject({ passed: true, turnAfterArrivalS: 0 });
+    expect(turns.at(-1)!.availableTimeS).toBeGreaterThanOrEqual(2.49);
+  });
+
+  it("still reaches a turn where it was placed when the path continues", () => {
+    const { turns } = solve(lateTurnPath(0.5, "continues"));
+    expect(turns.at(-1)).toMatchObject({ passed: true, turnAfterArrivalS: 0 });
+    expect(turns.at(-1)!.availableTimeS).toBeGreaterThanOrEqual(2.49);
+  });
+});

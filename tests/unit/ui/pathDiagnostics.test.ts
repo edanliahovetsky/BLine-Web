@@ -6,6 +6,7 @@ import {
   createPathModel,
   createRotationTarget,
   createTranslationTarget,
+  createWaypoint,
 } from "../../../src/core/model/path";
 
 describe("path diagnostics", () => {
@@ -149,6 +150,37 @@ describe("path diagnostics", () => {
         (diagnostic) => diagnostic.id === "rotation-feasibility-1",
       ),
     ).toMatchObject({ severity: "warning", elementIndex: 1 });
+  });
+
+  it("only warns about a late final turn when the path ends while moving", () => {
+    const path = createPathModel({
+      path_elements: [
+        createTranslationTarget({ x_meters: 1, y_meters: 1 }),
+        createWaypoint({
+          translation_target: createTranslationTarget({
+            x_meters: 3,
+            y_meters: 1,
+          }),
+          rotation_target: createRotationTarget({ rotation_radians: Math.PI }),
+        }),
+      ],
+      constraints: {
+        ...createPathModel().constraints,
+        max_velocity_meters_per_sec: 4,
+        max_velocity_deg_per_sec: 90,
+      },
+    });
+    const rolling = {
+      ...path,
+      constraints: { ...path.constraints, min_velocity_meters_per_sec: 1 },
+    };
+    const lateTurnWarnings = (candidate: typeof path) =>
+      derivePathDiagnostics(candidate, defaultFieldGeometry, [], {}).filter(
+        (diagnostic) => diagnostic.id.startsWith("rotation-feasibility"),
+      );
+
+    expect(lateTurnWarnings(path)).toEqual([]);
+    expect(lateTurnWarnings(rolling)).toHaveLength(1);
   });
 
   it("does not warn about preview tracking misses for an achievable rotation", () => {
