@@ -26,6 +26,7 @@
 
 .labs-feature {
   grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 8px;
   padding: 10px;
 }
 

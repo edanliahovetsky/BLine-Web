@@ -74,6 +74,46 @@ test("a beta tester's projects follow them to bline.run", async ({
   expect(handoff.uploads).toBe(1);
 });
 
+async function labsChoices(page: Page, save?: string[]): Promise<unknown> {
+  return page.evaluate(
+    (ids) =>
+      new Promise((resolve, reject) => {
+        const opening = indexedDB.open("bline-web-user-field-assets");
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const db = opening.result;
+          const store = db
+            .transaction("user-data", "readwrite")
+            .objectStore("user-data");
+          const reading = store.get("global");
+          reading.onsuccess = () => {
+            const record = reading.result;
+            if (ids) {
+              record.data.enabled_lab_ids = ids;
+              store.put(record);
+            }
+            store.transaction.oncomplete = () => {
+              db.close();
+              resolve(record.data.enabled_lab_ids);
+            };
+          };
+        };
+      }),
+    save,
+  );
+}
+
+test("Labs choices follow a person to bline.run", async ({ page, handoff }) => {
+  await saveProjectWork(page);
+  await labsChoices(page, ["example"]);
+
+  handoff.publishHandoff();
+  await page.goto("/");
+
+  await expectArrival(page, handoff.target, handoff.source);
+  expect(await labsChoices(page)).toEqual(["example"]);
+});
+
 test("a stable user's older project and custom field image arrive", async ({
   page,
   handoff,
