@@ -255,20 +255,25 @@ export class TauriStorage
       legacySource: legacySource(stored),
       answer,
     });
-    const { project, summary } = await this.readProjectSnapshot(storageId);
-    if (
-      !this.damageByLocator.has(summary.id) &&
-      (stored.legacyFiles?.length ?? 0) === 0
-    ) {
-      await this.writeProjectFileSet(
-        withCurrentLimitSignatures(
-          project,
-          openProjectFiles(toProjectTextFiles(convertFileSet(stored).files))
-            .project,
-        ),
-        summary.version,
-        storageId,
-      );
+    try {
+      const { project, summary } = await this.readProjectSnapshot(storageId);
+      if (
+        !this.damageByLocator.has(summary.id) &&
+        (stored.legacyFiles?.length ?? 0) === 0
+      ) {
+        await this.writeProjectFileSet(
+          withCurrentLimitSignatures(
+            project,
+            openProjectFiles(toProjectTextFiles(convertFileSet(stored).files))
+              .project,
+          ),
+          summary.version,
+          storageId,
+        );
+      }
+    } catch (error) {
+      this.fieldFrameAnswers.delete(stored.directoryLocator);
+      throw error;
     }
     return { directoryPath };
   }

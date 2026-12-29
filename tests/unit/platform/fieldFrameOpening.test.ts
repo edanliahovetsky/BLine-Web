@@ -91,6 +91,28 @@ describe("opening projects saved by v1.0.0", () => {
     expect(files).toEqual(savedRecord().files);
   });
 
+  it("keeps the first original when a second tab answers later", async () => {
+    const storage = savedByV1();
+    let answerSecondTab!: (answer: FieldFrameAnswer) => void;
+    const secondGate = new ScriptedGate(null);
+    const asked = new Promise<void>((resolve) => {
+      secondGate.ask = async () => {
+        resolve();
+        return new Promise((settle) => (answerSecondTab = settle));
+      };
+    });
+    const secondTab = service(storage, secondGate).initialize();
+    await asked;
+    await service(storage, new ScriptedGate(fromBlueCorner)).initialize();
+
+    answerSecondTab(fromBlueCorner);
+
+    expect(anchors((await secondTab)?.project)).toEqual(convertedAnchors);
+    expect(
+      storage.getItem(recordKey.replace(":workspace:", ":original:")),
+    ).toBe(browserStorage[recordKey]);
+  });
+
   it("changes nothing when the user picks Not now", async () => {
     const storage = savedByV1();
     const io = service(storage, new ScriptedGate(null));
@@ -270,6 +292,36 @@ describe("desktop autos folders saved by v1.0.0", () => {
     expect(
       JSON.parse(folder.text("paths/Sample Path.json")).path_elements,
     ).toHaveProperty("field_center");
+  });
+
+  it("asks again after the folder could not be written", async () => {
+    const folder = new DesktopFolder(savedRecord().files);
+    let failing = true;
+    const gate = new ScriptedGate(fromBlueCorner);
+    const io = createProjectIoService(tauriCapabilities, {
+      tauri: {
+        invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+          if (failing && command === "storage_write_project_files") {
+            throw new Error("The disk is full.");
+          }
+          return folder.invoke<T>(command, args);
+        },
+      },
+      fieldFrameGate: gate,
+    });
+
+    await expect(io.initialize()).rejects.toThrow(
+      "“autos” wasn’t converted. The disk is full.",
+    );
+    expect(JSON.parse(folder.text("project.json")).schema_version).toBe(1);
+    expect(gate.conversions).toEqual([]);
+
+    failing = false;
+    const opened = await io.initialize();
+    expect(gate.requests).toHaveLength(2);
+    expect(gate.conversions).toHaveLength(1);
+    expect(anchors(opened?.project)).toEqual(convertedAnchors);
+    expect(JSON.parse(folder.text("project.json")).schema_version).toBe(2);
   });
 
   it("leaves the folder alone when the user picks Not now", async () => {
