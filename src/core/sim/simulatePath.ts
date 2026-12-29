@@ -7,6 +7,7 @@ import {
   resolveHandoffMode,
 } from "../model/handoffModes";
 import {
+  countAnchorElements,
   isEventTrigger,
   isRotationTarget,
   isWaypoint,
@@ -37,6 +38,7 @@ import {
   limitAcceleration,
   radiansToDegrees,
   shortestAngularDistance,
+  turnInPlaceTimeAllowance,
   wrapAngleRadians,
 } from "./simGeometry";
 
@@ -111,6 +113,7 @@ function runPathSimulation(
     }
     const uniqueTimes = dedupeTimes(timesSorted);
     return {
+      completed: true,
       poses_by_time: posesByTime,
       global_s_by_time: globalSByTime,
       protrusion_visible_by_time: buildProtrusionVisibilityByTime(
@@ -225,15 +228,7 @@ function runPathSimulation(
   let segmentIndex = 0;
   const endX = anchors[anchors.length - 1].x;
   const endY = anchors[anchors.length - 1].y;
-  const finalOrdinal = anchors.length - (anchors[0].pathIndex < 0 ? 1 : 0);
-  const endMinimum = resolveVelocityBaseline(
-    activeTranslationLimit(path, "max_velocity_meters_per_sec", finalOrdinal) ??
-      baseMaxV,
-    activeTranslationLimit(path, "min_velocity_meters_per_sec", finalOrdinal) ??
-      path.constraints.min_velocity_meters_per_sec ??
-      0,
-    baseMaxV,
-  ).min;
+  const endMinimum = pathEndMinimumVelocity(path, baseMaxV);
   const rollingEnd = endMinimum > 0;
 
   const minTransV = minimumPositiveConstraint(
@@ -250,11 +245,24 @@ function runPathSimulation(
   const estTransTime = totalPathLength / Math.max(0.1, minTransV);
   const estRotTime = Math.PI / minRotOmega;
   const guardTime = Math.max(3, 2 * estTransTime + 1.5 * estRotTime);
+  const finalTurnAllowance = turnInPlaceTimeAllowance(
+    minRotOmega,
+    degreesToRadians(
+      minimumPositiveConstraint(
+        path,
+        "max_acceleration_deg_per_sec2",
+        radiansToDegrees(baseMaxAlpha),
+      ),
+    ),
+  );
   const epsPos = 1e-3;
   const epsAng = degreesToRadians(0.5);
   let lastGlobalS = 0;
 
-  while (tS <= guardTime) {
+  let arrived = false;
+  let completed = false;
+
+  while (tS <= guardTime + (arrived ? finalTurnAllowance : 0)) {
     if (segmentIndex >= segments.length) {
       break;
     }
@@ -523,7 +531,9 @@ function runPathSimulation(
       });
     }
 
-    if (snappedPosition && (rollingEnd || snappedRotation)) {
+    arrived = snappedPosition;
+    if (arrived && (rollingEnd || snappedRotation)) {
+      completed = true;
       break;
     }
 
@@ -547,6 +557,7 @@ function runPathSimulation(
   const uniqueTimes = dedupeTimes(timesSorted);
 
   return {
+    completed,
     poses_by_time: posesByTime,
     global_s_by_time: globalSByTime,
     protrusion_visible_by_time: buildProtrusionVisibilityByTime(
@@ -877,6 +888,21 @@ export function resolveVelocityBaseline(
   }
 
   return { max, min };
+}
+
+export function pathEndMinimumVelocity(
+  path: PathModel,
+  baseMaxVelocity: number,
+): number {
+  const finalOrdinal = countAnchorElements(path.path_elements);
+  return resolveVelocityBaseline(
+    activeTranslationLimit(path, "max_velocity_meters_per_sec", finalOrdinal) ??
+      baseMaxVelocity,
+    activeTranslationLimit(path, "min_velocity_meters_per_sec", finalOrdinal) ??
+      path.constraints.min_velocity_meters_per_sec ??
+      0,
+    baseMaxVelocity,
+  ).min;
 }
 
 function applyTranslationMinimumBaseline(

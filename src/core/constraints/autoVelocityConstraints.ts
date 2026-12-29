@@ -39,6 +39,7 @@ import {
   degreesToRadians,
   limitAcceleration,
   shortestAngularDistance,
+  turnInPlaceTimeAllowance,
   wrapAngleRadians,
 } from "../sim/simGeometry";
 import {
@@ -349,7 +350,7 @@ const nearStraightNoPreferenceRadians = (60 * Math.PI) / 180;
 const nearStraightBaseRadiusMeters = 0.3;
 const nearStraightVelocityLookaheadSeconds = 0.08;
 const nearStraightRadiusWeight = 12;
-const autoConstraintSolverVersion = 17;
+const autoConstraintSolverVersion = 18;
 const maxProfileCacheEntries = 32;
 const minPositive = 1e-9;
 const profileCache = new Map<string, AutoVelocityProfile>();
@@ -1325,6 +1326,20 @@ function needsRuntimeConstraintValidation(
   return false;
 }
 
+function memoizeCandidates<T>(
+  evaluate: (values: readonly number[], stable: boolean) => T,
+): (values: readonly number[], stable: boolean) => T {
+  const results = new Map<string, T>();
+  return (values, stable) => {
+    const key = `${stable}:${values.join(",")}`;
+    const known = results.get(key);
+    if (known !== undefined) return known;
+    const result = evaluate(values, stable);
+    results.set(key, result);
+    return result;
+  };
+}
+
 /**
  * Validate saved ranges at nominal and reduced acceleration across timesteps.
  * Rotation uses kinematic feasibility; preview controller error stays diagnostic.
@@ -1406,10 +1421,8 @@ function solveRuntimeValidatedConstraints(
     length: 0,
   };
   let genericEvaluations = 0;
-  const search = searchRotationConstraints(
-    variables,
-    seed,
-    (values, stable) => {
+  const evaluate = memoizeCandidates(
+    (values: readonly number[], stable: boolean) => {
       const caps = new Map(problem.canonicalCaps);
       ordinals.forEach((ordinal, i) => caps.set(ordinal, values[i]!));
       caps.set(
@@ -1463,26 +1476,23 @@ function solveRuntimeValidatedConstraints(
             setup.usableMaxAccelerationMps2,
             scoringWorkspace,
           );
-      const objectiveCost = jointSearchObjectiveCost(
-        scoringEvaluation,
-        candidateSetup.corners,
-        candidateSetup.segments,
-        caps,
-        candidateSetup.anchors.length,
-      );
+      const authoredPath: PathModel = {
+        ...candidatePath,
+        ranged_constraints: candidatePath.ranged_constraints.filter(
+          (constraint) =>
+            !(
+              constraint.key === "max_velocity_meters_per_sec" &&
+              constraint.source === "auto_velocity"
+            ),
+        ),
+      };
       // Validate the values that will actually be saved. Keep manual ranges,
       // minimum speeds and acceleration ranges, using the same local safety
       // margins as the translation score.
       const persistedPath: PathModel = {
-        ...candidatePath,
+        ...authoredPath,
         ranged_constraints: [
-          ...candidatePath.ranged_constraints.filter(
-            (constraint) =>
-              !(
-                constraint.key === "max_velocity_meters_per_sec" &&
-                constraint.source === "auto_velocity"
-              ),
-          ),
+          ...authoredPath.ranged_constraints,
           ...ordinals.map((ordinal) => ({
             key: "max_velocity_meters_per_sec" as const,
             value: caps.get(ordinal)!,
@@ -1561,7 +1571,7 @@ function solveRuntimeValidatedConstraints(
           reachedEnd && evaluation.handoffs.every((handoff) => handoff.passed);
         const rotation =
           translationPassed && !tank
-            ? evaluateRotationFeasibility(candidatePath, config, trace)
+            ? evaluateRotationFeasibility(authoredPath, config, trace)
             : [];
         const feasible =
           translationPassed && rotation.every((target) => target.passed);
@@ -1599,7 +1609,7 @@ function solveRuntimeValidatedConstraints(
           rotation.reduce(
             (sum, target) =>
               sum +
-              (target.passed
+              (target.passed && target.turnAfterArrivalS === 0
                 ? 0
                 : 1 +
                   (Number.isFinite(target.requiredTimeS)
@@ -1618,10 +1628,21 @@ function solveRuntimeValidatedConstraints(
           translationViolation,
           violation,
           timeS,
+          finishTimeS: simulation.total_time_s,
+          turnsAfterArrival: rotation.some(
+            (target) => target.turnAfterArrivalS > 0,
+          ),
           rotation,
           evaluation: { ...evaluation, reachedEnd, totalTimeS: timeS, trace },
         };
       });
+      const objectiveCost = jointSearchObjectiveCost(
+        scoringEvaluation,
+        candidateSetup.corners,
+        candidateSetup.segments,
+        caps,
+        candidateSetup.anchors.length,
+      );
       const primary = results[0]!;
       const profile: AutoVelocityProfile = {
         anchors: candidateSetup.anchors,
@@ -1658,13 +1679,44 @@ function solveRuntimeValidatedConstraints(
         ),
         violation: Math.max(...results.map((result) => result.violation)),
         objectiveCost,
+        turnsAfterArrival: results.some(
+          (result) => result.feasible && result.turnsAfterArrival,
+        ),
+        finishTimeS: primary.finishTimeS,
         primaryPassed: primary.feasible,
         path: candidatePath,
         profile,
       };
     },
   );
-  const winner = search.result;
+  let finalTurnChangesSearch = false;
+  const search = searchRotationConstraints(
+    variables,
+    seed,
+    (values, stable) => {
+      const result = evaluate(values, stable);
+      finalTurnChangesSearch ||= result.turnsAfterArrival;
+      return result;
+    },
+  );
+  const turnedOnArrival = finalTurnChangesSearch
+    ? searchRotationConstraints(variables, seed, (values, stable) => {
+        const evaluated = evaluate(values, stable);
+        return {
+          ...evaluated,
+          feasible: evaluated.feasible && !evaluated.turnsAfterArrival,
+          evaluated,
+        };
+      })
+    : null;
+  const alternative = turnedOnArrival?.result.evaluated;
+  const winner =
+    alternative &&
+    alternative.finishTimeS < search.result.finishTimeS &&
+    alternative.translationFeasible &&
+    (alternative.feasible || !search.result.feasible)
+      ? alternative
+      : search.result;
   return {
     path: winner.path,
     profile: winner.profile,
@@ -1675,9 +1727,14 @@ function solveRuntimeValidatedConstraints(
         : "best-effort",
     stats: {
       algorithm: "interactive",
-      evaluations: search.evaluations + (baseline?.stats?.evaluations ?? 0),
+      evaluations:
+        search.evaluations +
+        (turnedOnArrival?.evaluations ?? 0) +
+        (baseline?.stats?.evaluations ?? 0),
       evaluationBudget:
-        search.budget + (baseline?.stats?.evaluationBudget ?? 0),
+        search.budget +
+        (turnedOnArrival?.budget ?? 0) +
+        (baseline?.stats?.evaluationBudget ?? 0),
       searchableBlocks: variables.length,
       cacheHits: baseline?.stats?.cacheHits ?? 0,
       genericEvaluations:
@@ -5193,11 +5250,21 @@ function simulateJointCandidate(
     Math.max(0.1, Math.min(minTransV, usableMaxVelocityMps));
   const estRotTime = Math.PI / minRotOmega;
   const guardTime = Math.max(3, 2 * estTransTime + 1.5 * estRotTime);
+  const finalTurnAllowance = turnInPlaceTimeAllowance(
+    minRotOmega,
+    degreesToRadians(
+      minimumRotationLimitValue(
+        context.maxRotationAccelerationConstraints,
+        context.baseMaxAlphaRadps2 / (Math.PI / 180),
+      ),
+    ),
+  );
   const epsPos = 1e-3;
   const epsAng = degreesToRadians(0.5);
   const tracksRotation = context.rotationKeyframes.length > 0;
+  let arrived = false;
 
-  while (tS <= guardTime) {
+  while (tS <= guardTime + (arrived ? finalTurnAllowance : 0)) {
     if (segmentIndex >= context.segments.length) {
       break;
     }
@@ -5401,7 +5468,8 @@ function simulateJointCandidate(
     workspace.segmentIndices[sampleCount] = segmentIndex;
     sampleCount += 1;
 
-    if (snappedPosition && snappedRotation) {
+    arrived = snappedPosition;
+    if (arrived && snappedRotation) {
       break;
     }
 
@@ -6103,8 +6171,9 @@ function evaluateVelocityCapsWithGenericSimulation(
     result.global_s_by_time.get(result.times_sorted.at(-1) ?? 0) ?? 0;
   const totalLength = segments.at(-1)?.endS ?? 0;
   const reachedEnd =
-    result.completed ??
-    (totalLength <= minPositive || finalGlobalS >= totalLength - 0.02);
+    simulationContext.config.gui?.robot?.drive_type === "tank"
+      ? result.completed === true
+      : totalLength <= minPositive || finalGlobalS >= totalLength - 0.02;
   const handoffs = corners.map((corner) =>
     evaluateHandoff(corner, segments, result.trace),
   );

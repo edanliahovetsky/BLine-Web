@@ -13,6 +13,7 @@ import {
   createRotationTarget,
   createTranslationTarget,
   createWaypoint,
+  type PathModel,
 } from "../../../src/core/model/path";
 
 const config = {
@@ -332,4 +333,256 @@ it("keeps an achievable profiled heading fast and reports impossible manual timi
   expect(
     impossible.profile.diagnostics.rotationFeasibility?.[0]?.availableTimeS,
   ).toBeLessThan(1);
+});
+
+describe("a late final turn", () => {
+  const lateTurnPath = (
+    ratio: number,
+    ending: "stops" | "rolls" | "continues",
+  ) => {
+    const path = createPathModel({
+      path_elements: [
+        createWaypoint({ rotation_target: createRotationTarget() }),
+        createRotationTarget({ t_ratio: ratio }),
+        createWaypoint({
+          translation_target: createTranslationTarget({ x_meters: 4 }),
+          rotation_target: createRotationTarget({ rotation_radians: Math.PI }),
+        }),
+        ...(ending === "continues"
+          ? [createTranslationTarget({ x_meters: 8 })]
+          : []),
+      ],
+    });
+    return ending === "rolls"
+      ? {
+          ...path,
+          ranged_constraints: [
+            {
+              key: "min_velocity_meters_per_sec" as const,
+              value: 0.1,
+              start_ordinal: 2,
+              end_ordinal: 2,
+            },
+          ],
+        }
+      : path;
+  };
+  const solve = (path: ReturnType<typeof lateTurnPath>) => {
+    const generated = refreshAutoVelocityConstraints(path, config, {
+      whenPresentOnly: false,
+    });
+    const simulation = simulatePathWithTrace(generated, config);
+    return {
+      totalTimeS: simulation.total_time_s,
+      endTheta: simulation.trace.at(-1)!.theta_rad,
+      turns: evaluateRotationFeasibility(generated, config, simulation.trace),
+    };
+  };
+
+  it("does not slow the leg down when the path stops there", () => {
+    for (const ratio of [0.5, 0.8, 0.98]) {
+      const { totalTimeS, endTheta, turns } = solve(
+        lateTurnPath(ratio, "stops"),
+      );
+      expect(totalTimeS).toBeLessThanOrEqual(
+        simulatePathWithTrace(lateTurnPath(ratio, "stops"), config)
+          .total_time_s + 0.05,
+      );
+      expect(Math.abs(endTheta)).toBeCloseTo(Math.PI, 2);
+      expect(turns.at(-1)!.turnAfterArrivalS).toBeGreaterThan(0);
+    }
+  });
+
+  it("still fits the turn in before the end of a path that ends while moving", () => {
+    const { turns } = solve(lateTurnPath(0.5, "rolls"));
+    expect(turns.at(-1)).toMatchObject({ passed: true, turnAfterArrivalS: 0 });
+    expect(turns.at(-1)!.availableTimeS).toBeGreaterThanOrEqual(2.49);
+  });
+
+  it("still reaches a turn where it was placed when the path continues", () => {
+    const { turns } = solve(lateTurnPath(0.5, "continues"));
+    expect(turns.at(-1)).toMatchObject({ passed: true, turnAfterArrivalS: 0 });
+    expect(turns.at(-1)!.availableTimeS).toBeGreaterThanOrEqual(2.49);
+  });
+
+  const halfTurn = (lengthMeters: number) =>
+    createPathModel({
+      path_elements: [
+        createWaypoint({ rotation_target: createRotationTarget() }),
+        createWaypoint({
+          translation_target: createTranslationTarget({
+            x_meters: lengthMeters,
+          }),
+          rotation_target: createRotationTarget({ rotation_radians: Math.PI }),
+        }),
+      ],
+    });
+  const robot = (maxOmegaDeg: number, maxAlphaDeg: number) => ({
+    default_max_velocity_meters_per_sec: 4,
+    default_max_acceleration_meters_per_sec2: 8,
+    default_max_velocity_deg_per_sec: maxOmegaDeg,
+    default_max_acceleration_deg_per_sec2: maxAlphaDeg,
+  });
+  const run = (path: PathModel, robotConfig: ReturnType<typeof robot>) => {
+    const generated = refreshAutoVelocityConstraints(path, robotConfig, {
+      whenPresentOnly: false,
+    });
+    return {
+      generated,
+      simulation: simulatePathWithTrace(generated, robotConfig),
+    };
+  };
+
+  it.each([
+    [1, 540, 90],
+    [4, 90, 180],
+    [2, 180, 10],
+    [2, 180, 20],
+    [2, 180, 40],
+    [2, 180, 70],
+  ])(
+    "takes no longer than driving a %s m leg flat out at %s°/s and %s°/s²",
+    (lengthMeters, maxOmegaDeg, maxAlphaDeg) => {
+      const robotConfig = robot(maxOmegaDeg, maxAlphaDeg);
+      const path = halfTurn(lengthMeters);
+      const flatOut = simulatePathWithTrace(path, robotConfig);
+      const { simulation } = run(path, robotConfig);
+      expect(simulation.completed).toBe(true);
+      expect(Math.abs(simulation.trace.at(-1)!.theta_rad)).toBeCloseTo(
+        Math.PI,
+        6,
+      );
+      expect(simulation.total_time_s).toBeLessThanOrEqual(
+        flatOut.total_time_s + 0.05,
+      );
+    },
+  );
+
+  it.each([
+    [4.5, 12, 720, 1500, 1.9],
+    [3.5, 4, 270, 400, 3.42],
+  ])(
+    "keeps a faster corner that has the turn done on arrival (%s m/s robot)",
+    (maxSpeed, maxAcceleration, maxOmegaDeg, maxAlphaDeg, previousTimeS) => {
+      const corner = createPathModel({
+        path_elements: [
+          [0, 0, 0],
+          [2, 0, Math.PI / 2],
+          [3, 1.5, -Math.PI / 2],
+        ].map(([x_meters, y_meters, rotation_radians]) =>
+          createWaypoint({
+            translation_target: createTranslationTarget({ x_meters, y_meters }),
+            rotation_target: createRotationTarget({ rotation_radians }),
+          }),
+        ),
+      });
+      const { simulation } = run(corner, {
+        default_max_velocity_meters_per_sec: maxSpeed,
+        default_max_acceleration_meters_per_sec2: maxAcceleration,
+        default_max_velocity_deg_per_sec: maxOmegaDeg,
+        default_max_acceleration_deg_per_sec2: maxAlphaDeg,
+      });
+      expect(simulation.total_time_s).toBeLessThanOrEqual(previousTimeS + 0.02);
+    },
+  );
+
+  it("keeps the faster limits when a manual last-leg limit makes the turn late", () => {
+    const waypoint = (
+      x_meters: number,
+      y_meters: number,
+      rotation_radians: number,
+    ) =>
+      createWaypoint({
+        translation_target: createTranslationTarget({ x_meters, y_meters }),
+        rotation_target: createRotationTarget({ rotation_radians }),
+      });
+    const path = createPathModel({
+      path_elements: [
+        waypoint(0, 0, 0),
+        waypoint(2, -1.5, -1.5),
+        waypoint(4, -0.5, 0.8),
+        createRotationTarget({ t_ratio: 0.9 }),
+        waypoint(5, 1, 2.5),
+      ],
+      ranged_constraints: [
+        {
+          key: "max_velocity_meters_per_sec",
+          value: 2,
+          start_ordinal: 4,
+          end_ordinal: 4,
+        },
+      ],
+    });
+    const slowTurning = {
+      default_max_velocity_meters_per_sec: 4.5,
+      default_max_acceleration_meters_per_sec2: 12,
+      default_max_velocity_deg_per_sec: 180,
+      default_max_acceleration_deg_per_sec2: 360,
+    };
+    expect(run(path, slowTurning).simulation.total_time_s).toBeLessThan(6.25);
+    expect(
+      generateAutoVelocityProfile(path, slowTurning).diagnostics
+        .rotationFeasibility,
+    ).toSatisfy((turns: { passed: boolean }[]) =>
+      turns.every((turn) => turn.passed),
+    );
+  });
+
+  it("treats a repeated final heading as one turn", () => {
+    const end = halfTurn(4).path_elements[1]!;
+    const start = halfTurn(4).path_elements[0]!;
+    const once = run(halfTurn(4), robot(90, 180)).simulation.total_time_s;
+    for (const path_elements of [
+      [
+        start,
+        createRotationTarget({ t_ratio: 1, rotation_radians: Math.PI }),
+        end,
+      ],
+      [start, end, structuredClone(end)],
+    ])
+      expect(
+        run(createPathModel({ path_elements }), robot(90, 180)).simulation
+          .total_time_s,
+      ).toBeCloseTo(once, 2);
+  });
+
+  it("does not crawl an earlier leg because a middle turn is impossible", () => {
+    const path = createPathModel({
+      path_elements: [
+        createWaypoint({ rotation_target: createRotationTarget() }),
+        createWaypoint({
+          translation_target: createTranslationTarget({ x_meters: 2 }),
+          rotation_target: createRotationTarget({
+            rotation_radians: Math.PI / 2,
+          }),
+        }),
+        createRotationTarget({ t_ratio: 0.6, rotation_radians: -Math.PI / 2 }),
+        createWaypoint({
+          translation_target: createTranslationTarget({
+            x_meters: 4,
+            y_meters: 1,
+          }),
+          rotation_target: createRotationTarget({
+            rotation_radians: Math.PI / 2,
+          }),
+        }),
+      ],
+      ranged_constraints: [
+        {
+          key: "max_velocity_meters_per_sec",
+          value: 2,
+          start_ordinal: 3,
+          end_ordinal: 3,
+        },
+      ],
+    });
+    const { generated, simulation } = run(path, robot(180, 360));
+    expect(
+      generated.ranged_constraints.find(
+        ({ source, end_ordinal }) =>
+          source === "auto_velocity" && end_ordinal === 2,
+      )?.value,
+    ).toBeCloseTo(0.15, 2);
+    expect(simulation.total_time_s).toBeLessThan(15.6);
+  });
 });

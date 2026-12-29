@@ -6,6 +6,7 @@ import {
   createPathModel,
   createRotationTarget,
   createTranslationTarget,
+  createWaypoint,
 } from "../../../src/core/model/path";
 
 describe("path diagnostics", () => {
@@ -149,6 +150,58 @@ describe("path diagnostics", () => {
         (diagnostic) => diagnostic.id === "rotation-feasibility-1",
       ),
     ).toMatchObject({ severity: "warning", elementIndex: 1 });
+  });
+
+  it("only warns about a late final turn when the path ends while moving", () => {
+    const path = createPathModel({
+      path_elements: [
+        createTranslationTarget({ x_meters: 1, y_meters: 1 }),
+        createWaypoint({
+          translation_target: createTranslationTarget({
+            x_meters: 3,
+            y_meters: 1,
+          }),
+          rotation_target: createRotationTarget({ rotation_radians: Math.PI }),
+        }),
+      ],
+      constraints: {
+        ...createPathModel().constraints,
+        max_velocity_meters_per_sec: 4,
+        max_velocity_deg_per_sec: 90,
+      },
+    });
+    const rolling = {
+      ...path,
+      constraints: { ...path.constraints, min_velocity_meters_per_sec: 1 },
+    };
+    const lateTurnWarnings = (candidate: typeof path) =>
+      derivePathDiagnostics(candidate, defaultFieldGeometry, [], {}).filter(
+        (diagnostic) => diagnostic.id.startsWith("rotation-feasibility"),
+      );
+
+    expect(lateTurnWarnings(path)).toEqual([]);
+    expect(lateTurnWarnings(rolling)).toHaveLength(1);
+  });
+
+  it("says so when the preview stops before the robot finishes", () => {
+    const creeping = (maxAccelerationMps2: number) =>
+      derivePathDiagnostics(
+        createPathModel({
+          path_elements: [
+            createTranslationTarget({ x_meters: 1, y_meters: 1 }),
+            createTranslationTarget({ x_meters: 3, y_meters: 1 }),
+          ],
+        }),
+        defaultFieldGeometry,
+        [],
+        {
+          default_max_velocity_meters_per_sec: 4,
+          default_max_acceleration_meters_per_sec2: maxAccelerationMps2,
+        },
+      ).map(({ id }) => id);
+
+    expect(creeping(8)).not.toContain("preview-incomplete");
+    expect(creeping(0.2)).toContain("preview-incomplete");
   });
 
   it("does not warn about preview tracking misses for an achievable rotation", () => {

@@ -1,6 +1,10 @@
 import { getDefaultOptionalConfigValue } from "../config/projectConfig";
 import type { PathModel, RangedConstraintKey } from "../model/path";
-import { buildGlobalRotationTargets, buildSegments } from "./simulatePath";
+import {
+  buildGlobalRotationTargets,
+  buildSegments,
+  pathEndMinimumVelocity,
+} from "./simulatePath";
 import { shortestAngularDistance } from "./simGeometry";
 import { rotationTargetToleranceRadians } from "./rotationDiagnostics";
 import type { SimulationConfig, SimulationTraceSample } from "./types";
@@ -11,6 +15,7 @@ export interface RotationFeasibilityDiagnostic {
   deadlineS: number | null;
   availableTimeS: number;
   requiredTimeS: number;
+  turnAfterArrivalS: number;
   passed: boolean;
   reason:
     | "reachable"
@@ -43,6 +48,14 @@ export function evaluateRotationFeasibility(
   const { anchors, cumulativeLengths } = buildSegments(path);
   const targets = buildGlobalRotationTargets(path, anchors, cumulativeLengths);
   if (targets.length === 0 || anchors.length < 2) return [];
+  const stopsAtEnd =
+    pathEndMinimumVelocity(
+      path,
+      path.constraints.max_velocity_meters_per_sec ??
+        getDefaultOptionalConfigValue(config, "max_velocity_meters_per_sec") ??
+        3,
+    ) <= 0;
+  const endS = cumulativeLengths.at(-1)!;
 
   let previousHeading = trace[0]?.theta_rad ?? 0;
   let previousTime = 0;
@@ -130,17 +143,35 @@ export function evaluateRotationFeasibility(
             alpha,
             mustStop,
           );
-    const passed = deadline !== null && end !== null;
     const required =
       coLocated && withinTolerance
         ? 0
         : minimumAngularTime(distance, start, omega, alpha, mustStop);
+    const canFinishInPlace =
+      stopsAtEnd &&
+      targets
+        .slice(index + 1)
+        .every(
+          ({ theta_target }) =>
+            Math.abs(
+              shortestAngularDistance(theta_target, target.theta_target),
+            ) <= rotationTargetToleranceRadians,
+        ) &&
+      deadline !== null &&
+      !coLocated &&
+      target.s_m >= endS - numericalEpsilon &&
+      Number.isFinite(required);
+    const turnAfterArrivalS = canFinishInPlace
+      ? Math.max(0, required - available)
+      : 0;
+    const passed = deadline !== null && (end !== null || turnAfterArrivalS > 0);
     const diagnostic: RotationFeasibilityDiagnostic = {
       elementIndex: target.path_element_index,
       eventOrdinal: target.event_ordinal_1b,
       deadlineS: deadline,
       availableTimeS: available,
       requiredTimeS: required,
+      turnAfterArrivalS,
       passed,
       reason:
         deadline === null

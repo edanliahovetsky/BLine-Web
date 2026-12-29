@@ -168,6 +168,33 @@ describe("auto velocity sync", () => {
     stop();
   });
 
+  it("leaves limits from an older solver alone until their path is edited", async () => {
+    const { store, stop, status } = await startedSync({
+      workspace: JSON.parse(
+        JSON.stringify(exampleWorkspace(true)).replaceAll(
+          /(solverVersion[\\"]+:)\d+/g,
+          "$1 1",
+        ),
+      ) as ProjectWorkspaceDocument,
+    });
+    const saved = structuredClone(store.getState().project);
+    expect(
+      autoVelocityRefreshRequest(
+        activeDocument(store)!.path,
+        activeDocument(store)!.config,
+      )?.stale,
+    ).toBe(true);
+
+    await new Promise((resolve) => setTimeout(resolve, syncDelayMs * 3));
+    expect(status.getState().phase).toBe("idle");
+    expect(store.getState().project).toEqual(saved);
+
+    moveSecondAnchor(store, 3.2);
+    await waitForIdle(status);
+    expect(generatedValues(store)).not.toEqual(staleValuesBeforeMove);
+    stop();
+  });
+
   it("adopts a replacement Project session without replaying its top edit", async () => {
     const store = await initializedStore(exampleWorkspace(true));
     const status = createAutoVelocityStore();

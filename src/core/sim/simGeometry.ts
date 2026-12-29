@@ -69,3 +69,24 @@ export function degreesToRadians(degrees: number): number {
 export function radiansToDegrees(radians: number): number {
   return radians * (180 / Math.PI);
 }
+
+// Conservative time allowance for rest-to-rest motion over a distance (or angle).
+// Adding cruising and acceleration times covers both short and speed-limited moves.
+export function motionTimeAllowance(
+  distance: number,
+  speed: number,
+  acceleration: number,
+): number {
+  if (
+    ![speed, acceleration].every((value) => Number.isFinite(value) && value > 0)
+  )
+    return 0; // Invalid limits are rejected by the simulation loop.
+  return distance / speed + 2 * Math.sqrt(distance / acceleration);
+}
+
+export function turnInPlaceTimeAllowance(
+  maxOmegaRadps: number,
+  maxAlphaRadps2: number,
+): number {
+  return 2 * motionTimeAllowance(2 * Math.PI, maxOmegaRadps, maxAlphaRadps2);
+}
