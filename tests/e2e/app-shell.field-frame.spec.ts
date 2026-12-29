@@ -156,6 +156,7 @@ test("asks before importing one older path into a new project", async ({
   await question(page)
     .getByRole("radio", { name: /The center/ })
     .check();
+  await expect(question(page)).toContainText("Still have the original files?");
   await question(page).getByRole("button", { name: "Keep numbers" }).click();
   await expect(
     page.getByRole("dialog", { name: "1 path marked as 2027" }),

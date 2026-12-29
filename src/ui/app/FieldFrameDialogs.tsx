@@ -126,6 +126,13 @@ export function FieldFrameQuestionDialog({
               />
             </div>
           ) : null}
+          {frame === "field-center" ? (
+            <p>
+              <strong>Still have the original files?</strong> Convert those here
+              instead. In files converted by hand, a 180° turn can go the wrong
+              way on red.
+            </p>
+          ) : null}
           {answer && request.example ? (
             <FrameExample example={request.example} answer={answer} />
           ) : null}
