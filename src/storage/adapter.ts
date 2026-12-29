@@ -14,7 +14,11 @@ import {
   deserializeProjectWorkspaceDocument,
   projectDocumentToWorkspaceDocument,
 } from "../core/io/workspaceSerde";
-import type { ProjectFileDamage } from "../core/io/projectFiles";
+import type {
+  ProjectFileDamage,
+  ProjectTextFile,
+} from "../core/io/projectFiles";
+import type { FieldFrameAnswer } from "../core/io/fieldFrame";
 
 export interface ProjectWorkspaceSummary {
   id: string;
@@ -159,6 +163,25 @@ export interface DamageAwareStorageAdapter extends StorageAdapter {
   ): Promise<WriteResult>;
 }
 
+export interface FieldFrameConversionResult {
+  converted: boolean;
+  directoryPath: string | null;
+}
+
+export type OriginalProjectContent =
+  | { files: ProjectTextFile[] }
+  | { archiveText: string };
+
+export interface FieldFrameStorageAdapter extends StorageAdapter {
+  convertToFieldCenter(
+    storageId: string,
+    answer: FieldFrameAnswer,
+  ): Promise<FieldFrameConversionResult>;
+  readOriginalProject?(
+    storageId: string,
+  ): Promise<OriginalProjectContent | null>;
+}
+
 export type LegacyProjectMigrationPreparation =
   | ({ status: "prepared" | "already-prepared" } & WriteResult)
   | { status: "rejected" };
@@ -296,6 +319,15 @@ export function isDamageAwareStorageAdapter(
   return (
     typeof candidate.getCurrentProjectDamage === "function" &&
     typeof candidate.replaceDamagedProject === "function"
+  );
+}
+
+export function isFieldFrameStorageAdapter(
+  adapter: StorageAdapter,
+): adapter is FieldFrameStorageAdapter {
+  return (
+    typeof (adapter as Partial<FieldFrameStorageAdapter>)
+      .convertToFieldCenter === "function"
   );
 }
 

@@ -39,7 +39,7 @@ describe("project Path element edits", () => {
     });
     expect(rotated.project.linked_targets[0].rotation_radians).toBeUndefined();
     expect(rotated.project.paths[0].path.path_elements[0]).toMatchObject({
-      rotation_target: { rotation_radians: Math.PI / 2 },
+      rotation_target: { rotation_radians: 1.5708 },
     });
   });
 
@@ -53,10 +53,10 @@ describe("project Path element edits", () => {
 
     expect(result.status).toBe("applied");
     expect(result.project.linked_targets[0].rotation_radians).toBeCloseTo(
-      Math.PI / 3,
+      1.0472,
     );
     expect(result.project.paths[0].path.path_elements[0]).toMatchObject({
-      rotation_target: { rotation_radians: Math.PI / 3 },
+      rotation_target: { rotation_radians: 1.0472 },
     });
   });
 
@@ -168,7 +168,7 @@ describe("project Path element edits", () => {
       rotationRadians: Math.PI * 3,
     });
     expect(rotated.project.paths[0].path.path_elements[1]).toMatchObject({
-      rotation_radians: Math.PI,
+      rotation_radians: 3.14159,
     });
 
     const ratio = applyPathElementEdit(rotated.project, "path-a", {

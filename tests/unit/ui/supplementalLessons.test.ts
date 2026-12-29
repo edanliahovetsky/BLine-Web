@@ -126,7 +126,7 @@ describe("supplemental lessons", () => {
       {
         kind: "position",
         index: 2,
-        position: { x_meters: 6.8, y_meters: 6.5 },
+        position: { x_meters: 2.2, y_meters: -2 },
       },
       { pathId: managementIds.topStartScore },
     );
@@ -185,7 +185,7 @@ describe("supplemental lessons", () => {
       kind: "waypoint",
       x_meters: scorePose.x_meters,
       y_meters: scorePose.y_meters,
-      rotation_radians: 0,
+      rotation_radians: Math.PI,
       link: { pathId: ids.stagingScore, elementIndex: 2 },
     });
     expect(check("linked-elements", "Create a linked waypoint")).toBe(true);
@@ -203,7 +203,7 @@ describe("supplemental lessons", () => {
       {
         kind: "position",
         index: 0,
-        position: { x_meters: 11.2, y_meters: 4.7 },
+        position: { x_meters: -2.2, y_meters: -0.2 },
       },
       { pathId: ids.scorePickup },
     );
@@ -221,8 +221,8 @@ describe("supplemental lessons", () => {
       .getState()
       .project!.paths[0].path.path_elements.at(-1)!;
     expect(isWaypoint(end) && end.translation_target).toMatchObject({
-      x_meters: 11.2,
-      y_meters: 4.7,
+      x_meters: -2.2,
+      y_meters: -0.2,
     });
     expect(isWaypoint(end) && end.rotation_target.rotation_radians).toBeCloseTo(
       Math.PI / 6,

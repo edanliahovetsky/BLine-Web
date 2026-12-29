@@ -9,15 +9,17 @@ import {
 } from "../../core/model/handoffRadii";
 import {
   defaultFieldGeometry,
-  fieldCoordinateLengthMeters,
-  fieldCoordinateWidthMeters,
+  awayFromBlueRadians,
+  clampPointToFieldCoordinates,
   type FieldGeometry,
 } from "../../core/field/fieldConfig";
 import {
   getElementHeadingRadians,
   getElementPosition,
   pathPositionOverrides,
+  screenStepToModel,
 } from "../../canvas/geometry";
+import { authoredHeading } from "../../core/model/heading";
 import type { ProjectConfig } from "../../core/model/project";
 import {
   createEventTrigger,
@@ -284,6 +286,16 @@ export function createSplitRangedConstraintCommand(
   };
 }
 
+function headingToSave(
+  elements: readonly PathElement[],
+  index: number,
+): number | null {
+  const heading = getElementHeadingRadians(elements, index);
+  return heading !== null && isEventTrigger(elements[index])
+    ? authoredHeading(heading)
+    : heading;
+}
+
 export function createDefaultElement(
   path: PathModel,
   config: ProjectConfig,
@@ -306,8 +318,9 @@ export function createDefaultElement(
   const headingRadians =
     ghostPose?.rotation_radians ??
     (selectedIndex === null
-      ? 0
-      : (getElementHeadingRadians(path.path_elements, selectedIndex) ?? 0));
+      ? null
+      : headingToSave(path.path_elements, selectedIndex)) ??
+    awayFromBlueRadians;
 
   if (resolvedType === "translation") {
     return createTranslationTarget({
@@ -348,10 +361,8 @@ export function createDefaultElement(
 
 export function createConvertedElement(
   path: PathModel,
-  _config: ProjectConfig,
   index: number,
   nextType: AddableElementType,
-  field: FieldGeometry = defaultFieldGeometry,
 ): PathElement | null {
   const element = path.path_elements[index];
   if (!element || element.type === nextType) {
@@ -368,7 +379,7 @@ export function createConvertedElement(
     pathPositionOverrides(path),
   );
   const headingRadians =
-    getElementHeadingRadians(path.path_elements, index) ?? 0;
+    headingToSave(path.path_elements, index) ?? awayFromBlueRadians;
   const handoffRadius = getExistingHandoffRadius(element);
   const handoffRadiusSource = getHandoffRadiusSource(element) ?? undefined;
   const handoffMode = isWaypoint(element)
@@ -380,8 +391,8 @@ export function createConvertedElement(
 
   if (nextType === "translation") {
     return createTranslationTarget({
-      x_meters: position?.x_meters ?? field.length_meters / 2,
-      y_meters: position?.y_meters ?? field.width_meters / 2,
+      x_meters: position?.x_meters ?? 0,
+      y_meters: position?.y_meters ?? 0,
       intermediate_handoff_radius_meters: handoffRadius,
       handoff_radius_source: handoffRadiusSource,
       handoff_mode: handoffMode,
@@ -391,8 +402,8 @@ export function createConvertedElement(
   if (nextType === "waypoint") {
     return createWaypoint({
       translation_target: createTranslationTarget({
-        x_meters: position?.x_meters ?? field.length_meters / 2,
-        y_meters: position?.y_meters ?? field.width_meters / 2,
+        x_meters: position?.x_meters ?? 0,
+        y_meters: position?.y_meters ?? 0,
         intermediate_handoff_radius_meters: handoffRadius,
         handoff_radius_source: handoffRadiusSource,
         handoff_mode: handoffMode,
@@ -604,23 +615,15 @@ function defaultPosition(
       Math.max(0, path.path_elements.length - 1),
     );
 
-  return clampFieldPosition(
+  const step = screenStepToModel(0.75, 0.35);
+
+  return clampPointToFieldCoordinates(
     {
-      x_meters: (fallbackPosition?.x_meters ?? field.length_meters / 2) + 0.75,
-      y_meters: (fallbackPosition?.y_meters ?? field.width_meters / 2) + 0.35,
+      x_meters: (fallbackPosition?.x_meters ?? 0) + step.x_meters,
+      y_meters: (fallbackPosition?.y_meters ?? 0) + step.y_meters,
     },
     field,
   );
-}
-
-function clampFieldPosition(
-  point: { x_meters: number; y_meters: number },
-  field: FieldGeometry,
-) {
-  return {
-    x_meters: clamp(point.x_meters, 0, fieldCoordinateLengthMeters(field)),
-    y_meters: clamp(point.y_meters, 0, fieldCoordinateWidthMeters(field)),
-  };
 }
 
 function clampIndex(index: number, length: number): number {

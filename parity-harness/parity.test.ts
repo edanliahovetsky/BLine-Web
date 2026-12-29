@@ -7,17 +7,18 @@ import {
   serializeProjectDocument,
 } from "../src/core/io/projectSerde";
 import { simulatePath } from "../src/core/sim";
+import { stated } from "../tests/unit/support/fieldFrameFixtures";
 
 describe("Phase 2 parity harness", () => {
   it("keeps the legacy full-mix project fixture stable through v1 serde", () => {
     const project = deserializeProjectDocument(
-      readJson("../tests/fixtures/project-io/legacy-full-mix.json"),
+      stated(readJson("../tests/fixtures/project-io/legacy-full-mix.json")),
     );
     const serialized = serializeProjectDocument(project);
     const roundTrip = deserializeProjectDocument(serialized);
 
     expect(roundTrip).toMatchObject({
-      schema_version: 1,
+      schema_version: 2,
       project_id: "fixture-full-mix",
       display_name: "Fixture Full Mix",
       path_file_name: "full_mix.json",
@@ -43,7 +44,7 @@ describe("Phase 2 parity harness", () => {
 
   it("keeps desktop path constraint ordinals stable through native path serde", () => {
     const project = deserializeProjectDocument(
-      readJson("../tests/fixtures/project-io/legacy-full-mix.json"),
+      stated(readJson("../tests/fixtures/project-io/legacy-full-mix.json")),
     );
     const serializedPath = serializePath(project.path);
     const roundTripPath = deserializePath(
@@ -68,7 +69,9 @@ describe("Phase 2 parity harness", () => {
 
   it("preserves legacy translation timing and endpoints through the rotation-continuity fix", () => {
     const path = deserializePath(
-      readJson("../tests/fixtures/simulation/top_sweep_short_depo.json"),
+      stated(
+        readJson("../tests/fixtures/simulation/top_sweep_short_depo.json"),
+      ),
     );
     const result = simulatePath(
       path,

@@ -13,7 +13,10 @@ import type {
   ProjectIoService,
   ProjectWorkspaceSummary,
 } from "../../platform/projectIo";
-import { createProjectIoService } from "../../platform/projectIo";
+import {
+  createProjectIoService,
+  FieldFrameConversionError,
+} from "../../platform/projectIo";
 import {
   createBrowserAutosaveRecoveryJournal,
   createProjectRecoveryLifecycle,
@@ -28,6 +31,7 @@ import {
   type AutosaveStatus,
 } from "../../state/autosave";
 import { autoVelocityStore } from "../../state/autoVelocityStore";
+import { fieldFrameStore } from "../../state/fieldFrameStore";
 import {
   legacyProjectMigrationOwnsSession,
   projectStore,
@@ -216,7 +220,9 @@ export function useProjectLifecycle({
   useEffect(() => {
     let cancelled = false;
     const capabilities = environmentCapabilities;
-    const service = createProjectIoService(capabilities);
+    const service = createProjectIoService(capabilities, {
+      fieldFrameGate: fieldFrameStore.getState(),
+    });
 
     projectStore.getState().setProjectIoService(service);
 
@@ -240,6 +246,7 @@ export function useProjectLifecycle({
         tourStore.getState().hydrateCompleted(userData.completed_tour_ids);
         setFieldBackgrounds(userData.field_backgrounds);
         let recoveryError: unknown;
+        let conversionError: FieldFrameConversionError | null = null;
         if (autosaveRecoveryJournal) {
           try {
             await restoreAutosaveRecoveryJournal(
@@ -248,13 +255,28 @@ export function useProjectLifecycle({
             );
             projectRecoveryLifecycle.completeInitialization();
           } catch (error) {
-            projectRecoveryLifecycle.markInitializationFailed();
-            recoveryError = error;
+            if (error instanceof FieldFrameConversionError) {
+              projectRecoveryLifecycle.completeInitialization();
+              conversionError = error;
+            } else {
+              projectRecoveryLifecycle.markInitializationFailed();
+              recoveryError = error;
+            }
           }
         } else {
           projectRecoveryLifecycle.completeInitialization();
         }
-        await projectStore.getState().initializeWorkspace();
+        if (!conversionError) {
+          try {
+            await projectStore.getState().initializeWorkspace();
+          } catch (error) {
+            if (!(error instanceof FieldFrameConversionError)) throw error;
+            conversionError = error;
+          }
+        }
+        if (conversionError) {
+          projectStore.getState().markSaveError(conversionError);
+        }
         if (recoveryError) {
           throw recoveryError;
         }

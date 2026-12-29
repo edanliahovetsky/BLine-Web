@@ -285,7 +285,7 @@ for (const [width, height] of [
       await place(page, "Waypoint", 15, 2.5);
       await advance(page);
       await heading(page, "Change a waypoint heading");
-      await setNumber(page, "Rotation (deg)", "-90");
+      await setNumber(page, "Rotation (deg)", "90");
       await playAndInspect(page);
       if (width === 1600) {
         await page
@@ -295,9 +295,9 @@ for (const [width, height] of [
         await heading(page, "Change a waypoint heading");
         await expect(
           page.getByLabel("Rotation (deg)", { exact: true }),
-        ).toHaveValue("0");
+        ).toHaveValue("180");
         await expect(advanceButton(page)).toHaveCount(0);
-        await setNumber(page, "Rotation (deg)", "-90");
+        await setNumber(page, "Rotation (deg)", "90");
         await playAndInspect(page);
       }
       await advance(page);
@@ -305,8 +305,8 @@ for (const [width, height] of [
       await place(page, "Translation", 10, 4.5);
       await expect(advanceButton(page)).toHaveCount(0);
       await expect(page.getByTestId("tour-card")).toContainText("bumpers");
-      await setNumber(page, "X (m)", "10.8");
-      await setNumber(page, "Y (m)", "6.8");
+      await setNumber(page, "X (m)", "-1.8");
+      await setNumber(page, "Y (m)", "-2.3");
       await expect(page.getByTestId("tour-card")).toContainText(
         "The simulated bumpers clear the obstacle.",
         { timeout: 30_000 },
@@ -492,11 +492,11 @@ for (const [width, height] of [
       await heading(page, "A new route to tune");
       const rectangle = (await practice(page)).path;
       expect(geometry(rectangle)).toEqual([
-        { type: "waypoint", x: 6, y: 7.6, rotation: 0 },
-        { type: "translation", x: 12.3, y: 7.6 },
-        { type: "translation", x: 12.3, y: 4.5 },
-        { type: "translation", x: 12.3, y: 1.4 },
-        { type: "waypoint", x: 6, y: 1.4, rotation: 0 },
+        { type: "waypoint", x: 3, y: -3.1, rotation: 3.14159 },
+        { type: "translation", x: -3.3, y: -3.1 },
+        { type: "translation", x: -3.3, y: 0 },
+        { type: "translation", x: -3.3, y: 3.1 },
+        { type: "waypoint", x: 3, y: 3.1, rotation: 3.14159 },
       ]);
       expect(hasGeneratedValues(rectangle)).toBe(false);
       await page.clock.runFor(900);
@@ -656,7 +656,7 @@ test("moves rotation targets, tests both heading modes, and shows the fast-turn 
   expect(fast.path_elements).toHaveLength(3);
   expect(fast.path_elements[1]).toMatchObject({
     type: "rotation",
-    rotation_radians: Math.PI,
+    rotation_radians: 0,
     t_ratio: 0.5,
   });
   expect(fast.ranged_constraints[0].value).toBe(6);
@@ -729,7 +729,10 @@ test("slides an event and creates the requested key on a different segment @webk
     "event_trigger",
     "waypoint",
   ]);
-  expect(elements[3]).toMatchObject({ lib_key: "stopIntake", t_ratio: 0.6 });
+  expect(elements[3]).toMatchObject({
+    lib_key: "stopIntake",
+    t_ratio: 0.6,
+  });
   await playAndInspect(page);
   await finish(page);
 });
@@ -884,10 +887,12 @@ test("discards a lesson folder choice after the lesson exits @webkit-canvas", as
     await writeFile(
       join(folder, "paths", "late-choice.json"),
       JSON.stringify({
-        path_elements: [
-          { type: "translation", x_meters: 1, y_meters: 2 },
-          { type: "translation", x_meters: 3, y_meters: 4 },
-        ],
+        path_elements: {
+          field_center: [
+            { type: "translation", x_meters: 1, y_meters: 2 },
+            { type: "translation", x_meters: 3, y_meters: 4 },
+          ],
+        },
       }),
     );
     await openLesson(page, "Importing and Exporting");
@@ -964,7 +969,7 @@ test("uses desktop folder menus and direct-saving guidance in the desktop lesson
   ).toBeVisible();
   await advance(page);
   await heading(page, "Edit a path in the folder");
-  await setNumber(page, "X (m)", "11.2");
+  await setNumber(page, "X (m)", "-2.2");
   await advance(page);
   await heading(page, "Preview before deploying");
   await expect(page.getByTestId("tour-card")).toContainText(
@@ -1226,15 +1231,15 @@ test("links one shared waypoint and propagates position and heading to both path
     .click();
   await advance(page);
   await heading(page, "Edit once, update both paths");
-  await setNumber(page, "X (m)", "11.2");
-  await setNumber(page, "Rotation (deg)", "35");
+  await setNumber(page, "X (m)", "-2.2");
+  await setNumber(page, "Rotation (deg)", "-145");
   await advance(page);
   await heading(page, "Check the other path");
   await selectToolbarOption(page, "Toolbar path", "Start to Score");
   await page.getByTestId("path-element-row-2").click();
-  await expect(page.getByLabel("X (m)", { exact: true })).toHaveValue("11.2");
+  await expect(page.getByLabel("X (m)", { exact: true })).toHaveValue("-2.2");
   await expect(page.getByLabel("Rotation (deg)", { exact: true })).toHaveValue(
-    "35",
+    "-145",
   );
   await playAndInspect(page);
   await advance(page);
@@ -1428,6 +1433,7 @@ async function heading(page: Page, title: string) {
 
 async function setNumber(page: Page, label: string, value: string) {
   const input = page.getByLabel(label, { exact: true });
+  await input.fill("");
   await input.fill(value);
   await input.press("Enter");
 }

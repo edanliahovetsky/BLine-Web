@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { simulatePathWithTrace } from "../../core/sim";
 import type { PathModel } from "../../core/model/path";
+import { headingToStageRadians } from "../../canvas/geometry";
 import type { ProjectConfig } from "../../core/model/project";
 import {
   simulationEventKeysAtTime,
@@ -17,6 +18,7 @@ import {
   cornerReplayWindow,
   demonstrationPaths,
   practiceConfig,
+  practicePoint,
   sampleAtTime,
 } from "./tourScenario";
 import { tourStore, type TourExperiment } from "./tourStore";
@@ -291,11 +293,14 @@ function RunView({
 }) {
   const robot = sampleAtTime(result.trace, time);
   const pulse = simulationEventPulseAtTime(path, result.trace, time);
+  const robotPoint = robot ? practicePoint(robot.x_m, robot.y_m) : null;
   const planned = anchorPositions(path)
-    .map((point) => `${point.x_meters},${9 - point.y_meters}`)
+    .map((point) => practicePoint(point.x_meters, point.y_meters))
+    .map((point) => `${point.x},${point.y}`)
     .join(" ");
   const actual = result.trace
-    .map((point) => `${point.x_m},${9 - point.y_m}`)
+    .map((point) => practicePoint(point.x_m, point.y_m))
+    .map((point) => `${point.x},${point.y}`)
     .join(" ");
   return (
     <svg
@@ -332,15 +337,15 @@ function RunView({
       {anchorPositions(path).map((point) => (
         <circle
           key={point.index}
-          cx={point.x_meters}
-          cy={9 - point.y_meters}
+          cx={practicePoint(point.x_meters, point.y_meters).x}
+          cy={practicePoint(point.x_meters, point.y_meters).y}
           r={0.12}
           fill="#c2d2dd"
         />
       ))}
-      {robot && (
+      {robot && robotPoint && (
         <g
-          transform={`translate(${robot.x_m} ${9 - robot.y_m}) rotate(${(-robot.theta_rad * 180) / Math.PI})`}
+          transform={`translate(${robotPoint.x} ${robotPoint.y}) rotate(${(headingToStageRadians(robot.theta_rad) * 180) / Math.PI})`}
         >
           <rect
             x={-config.gui.robot.length_meters / 2}
@@ -359,10 +364,10 @@ function RunView({
           />
         </g>
       )}
-      {pulse > 0.1 && robot && (
+      {pulse > 0.1 && robotPoint && (
         <text
-          x={robot.x_m}
-          y={8.2 - robot.y_m}
+          x={robotPoint.x}
+          y={robotPoint.y - 0.8}
           textAnchor="middle"
           fontSize={0.35}
           fill="#e7baff"

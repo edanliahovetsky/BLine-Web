@@ -173,7 +173,7 @@ test("recovers autosaved edits after reload", async ({ page }) => {
   await page.reload();
 
   await expect(page.getByTestId("path-element-row-1")).toContainText(
-    "7.50, 4.00 m",
+    "7.50, 0.04 m",
   );
 });
 
@@ -253,23 +253,23 @@ test("synchronizes linked inspector and keyboard edits while respecting locks", 
       .click();
     await picker.getByRole("button", { name: "Link Selected" }).click();
 
-    await expect(firstLinkedRow).toContainText("7.00, 4.00 m");
-    await expect(secondLinkedRow).toContainText("7.00, 4.00 m");
+    await expect(firstLinkedRow).toContainText("1.27, 0.04 m");
+    await expect(secondLinkedRow).toContainText("1.27, 0.04 m");
   });
 
   await test.step("propagate an inspector edit and retain it after reload", async () => {
     await firstLinkedRow.click();
     await page.getByTestId("property-editor").getByLabel("X (m)").fill("7.5");
 
-    await expect(firstLinkedRow).toContainText("7.50, 4.00 m");
-    await expect(secondLinkedRow).toContainText("7.50, 4.00 m");
+    await expect(firstLinkedRow).toContainText("7.50, 0.04 m");
+    await expect(secondLinkedRow).toContainText("7.50, 0.04 m");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByTestId("save-status")).toContainText("Saved");
     await page.reload();
 
-    await expect(firstLinkedRow).toContainText("7.50, 4.00 m");
-    await expect(secondLinkedRow).toContainText("7.50, 4.00 m");
+    await expect(firstLinkedRow).toContainText("7.50, 0.04 m");
+    await expect(secondLinkedRow).toContainText("7.50, 0.04 m");
   });
 
   await test.step("propagate an unlocked keyboard nudge", async () => {
@@ -277,8 +277,8 @@ test("synchronizes linked inspector and keyboard edits while respecting locks", 
     await firstLinkedRow.focus();
     await page.keyboard.press("ArrowRight");
 
-    await expect(firstLinkedRow).toContainText("7.55, 4.00 m");
-    await expect(secondLinkedRow).toContainText("7.55, 4.00 m");
+    await expect(firstLinkedRow).toContainText("7.45, 0.04 m");
+    await expect(secondLinkedRow).toContainText("7.45, 0.04 m");
   });
 
   await test.step("prevent keyboard nudges while the shared point is locked", async () => {
@@ -303,8 +303,8 @@ test("synchronizes linked inspector and keyboard edits while respecting locks", 
     await firstLinkedRow.focus();
     await page.keyboard.press("ArrowRight");
 
-    await expect(firstLinkedRow).toContainText("7.55, 4.00 m");
-    await expect(secondLinkedRow).toContainText("7.55, 4.00 m");
+    await expect(firstLinkedRow).toContainText("7.45, 0.04 m");
+    await expect(secondLinkedRow).toContainText("7.45, 0.04 m");
   });
 });
 
@@ -463,19 +463,19 @@ test("nudges the selected element on the field with arrow keys", async ({
   await gotoSampleEditor(page);
 
   await page.getByTestId("path-element-row-1").click();
-  await expect(page.getByLabel("X (m)")).toHaveValue("7");
-  await expect(page.getByLabel("Y (m)")).toHaveValue("4");
+  await expect(page.getByLabel("X (m)")).toHaveValue("1.27");
+  await expect(page.getByLabel("Y (m)")).toHaveValue("0.04");
 
   await page.getByTestId("path-element-row-1").focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowUp");
 
-  await expect(page.getByLabel("X (m)")).toHaveValue("7.05");
-  await expect(page.getByLabel("Y (m)")).toHaveValue("4.05");
+  await expect(page.getByLabel("X (m)")).toHaveValue("1.22");
+  await expect(page.getByLabel("Y (m)")).toHaveValue("-0.02");
 
   // Shift takes a larger step, and nudging never changes the selection.
   await page.keyboard.press("Shift+ArrowRight");
-  await expect(page.getByLabel("X (m)")).toHaveValue("7.3");
+  await expect(page.getByLabel("X (m)")).toHaveValue("0.97");
   await expect(page.getByTestId("path-element-row-1")).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -497,7 +497,7 @@ test("duplicates the selected element after the original", async ({ page }) => {
     "3. Translation",
   );
   await expect(page.getByTestId("path-element-row-2")).toContainText(
-    "7.00, 4.00 m",
+    "1.27, 0.04 m",
   );
   await expect(page.getByTestId("path-element-row-2")).toHaveAttribute(
     "aria-pressed",

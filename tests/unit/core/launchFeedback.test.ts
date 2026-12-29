@@ -14,6 +14,7 @@ import {
   resetAutoVelocityRunner,
   supersededAutoVelocityProfile,
 } from "../../../src/platform/autoVelocityRunner";
+import { stated } from "../support/fieldFrameFixtures";
 
 // Known issue captured in reported_large_radius.json (full project export,
 // including its own config and generator input signatures, solver version 15).
@@ -30,13 +31,15 @@ it.todo(
 // Use published Beta 1 project defaults, not the solver's legacy flat defaults.
 it("preserves manual launch-feedback constraints and reports the 0.05 m/s result as best-effort", async () => {
   const path = deserializePath(
-    JSON.parse(
-      readFileSync(
-        new URL(
-          "../../fixtures/simulation/launch_feedback_213.json",
-          import.meta.url,
+    stated(
+      JSON.parse(
+        readFileSync(
+          new URL(
+            "../../fixtures/simulation/launch_feedback_213.json",
+            import.meta.url,
+          ),
+          "utf8",
         ),
-        "utf8",
       ),
     ),
   );

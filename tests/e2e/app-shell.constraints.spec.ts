@@ -636,18 +636,20 @@ test("uses edited local acceleration to regenerate radii and speeds", async ({
     mimeType: "application/json",
     buffer: Buffer.from(
       JSON.stringify({
-        path_elements: [
-          [1, 1],
-          [5, 1],
-          [5, 5],
-          [9, 5],
-        ].map(([x, y]) => ({
-          type: "translation",
-          x_meters: x,
-          y_meters: y,
-          intermediate_handoff_radius_meters: 0.45,
-          handoff_radius_source: "auto",
-        })),
+        path_elements: {
+          field_center: [
+            [7, 3],
+            [3, 3],
+            [3, -1],
+            [-1, -1],
+          ].map(([x, y]) => ({
+            type: "translation",
+            x_meters: x,
+            y_meters: y,
+            intermediate_handoff_radius_meters: 0.45,
+            handoff_radius_source: "auto",
+          })),
+        },
         constraints: {
           max_acceleration_meters_per_sec2: [
             { value: 12, start_ordinal: 2, end_ordinal: 2 },
@@ -705,12 +707,12 @@ test("starts automatic generation after an opened project creates a Path with th
   const canvas = page.getByTestId("path-stage-canvas");
   const canvasBox = await requiredBox(canvas);
   const start = modelToCanvasPoint(canvasBox, {
-    x_meters: 2.5,
-    y_meters: 2,
+    x_meters: 5.77,
+    y_meters: 2.035,
   });
   const end = modelToCanvasPoint(canvasBox, {
-    x_meters: 6.5,
-    y_meters: 4,
+    x_meters: 1.77,
+    y_meters: 0.035,
   });
   await page.getByRole("button", { name: "Curve tool" }).click();
   await page.mouse.move(start.x, start.y);
@@ -773,12 +775,14 @@ test("warns that a large path may take longer without exposing its evaluation bu
   await chooser.setFiles({
     buffer: Buffer.from(
       JSON.stringify({
-        path_elements: Array.from({ length: 17 }, (_, index) => ({
-          type: "translation",
-          x_meters: index,
-          y_meters: index % 2 === 0 ? 0 : 1,
-          intermediate_handoff_radius_meters: null,
-        })),
+        path_elements: {
+          field_center: Array.from({ length: 17 }, (_, index) => ({
+            type: "translation",
+            x_meters: 8 - index,
+            y_meters: index % 2 === 0 ? 4 : 3,
+            intermediate_handoff_radius_meters: null,
+          })),
+        },
         ranged_constraints: [],
       }),
     ),

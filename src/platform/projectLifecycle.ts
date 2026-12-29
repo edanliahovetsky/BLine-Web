@@ -1,15 +1,18 @@
 import type { Project } from "../core/model/project";
 import {
+  FieldFrameConversionError,
   isProjectIoConflict,
   type CreateWorkspaceInput,
   type ProjectIoWorkspace,
   type ProjectIoWriteOutcome,
+  type RecoveredProject,
 } from "./projectIo";
 
 export interface ProjectRecoverySnapshot {
   project: Project | null;
   expectedVersion?: string;
   dirty?: boolean;
+  unstatedFieldFrame?: true;
 }
 
 export interface AutosaveRecoveryJournal {
@@ -18,7 +21,7 @@ export interface AutosaveRecoveryJournal {
   write(snapshot: ProjectRecoverySnapshot): void;
   clear(): void;
   recoverOutstanding?(
-    recover: (snapshot: ProjectRecoverySnapshot) => Promise<void>,
+    recover: (snapshot: ProjectRecoverySnapshot) => Promise<boolean>,
   ): Promise<number>;
   releaseOwnership?(): void;
 }
@@ -34,6 +37,9 @@ interface ProjectRecoveryIo {
     input?: CreateWorkspaceInput,
     previous?: ProjectIoWorkspace,
   ): Promise<ProjectIoWorkspace>;
+  convertRecoveredProject(
+    recovered: RecoveredProject,
+  ): Promise<RecoveredProject | null>;
 }
 
 export interface ProjectRecoveryLifecycle {
@@ -70,7 +76,7 @@ export interface DurableProjectCloseOptions {
 }
 
 interface AutosaveRecoveryRecord {
-  format: 2;
+  format: 2 | 3;
   ownerId: string;
   project: Project;
   expectedVersion?: string;
@@ -101,7 +107,8 @@ interface BrowserUnloadTarget {
   ): void;
 }
 
-const browserRecoveryJournalKey = "bline.autosave-recovery.v1";
+const browserRecoveryJournalKey = "bline.autosave-recovery.v2";
+const unstatedFrameRecoveryJournalKey = "bline.autosave-recovery.v1";
 const browserRecoveryOwnerKey = "bline.autosave-recovery.owner.v1";
 const browserRecoveryLockPrefix = "bline:autosave-recovery:";
 
@@ -218,7 +225,7 @@ export function createBrowserAutosaveRecoveryJournal(
     },
     read() {
       assertOwnership();
-      return readRecoveryEntry(storage, entryKey, ownerId);
+      return readRecoveryEntry(storage, { key: entryKey, ownerId });
     },
     write(snapshot) {
       assertOwnership();
@@ -228,7 +235,7 @@ export function createBrowserAutosaveRecoveryJournal(
       storage.setItem(
         entryKey,
         JSON.stringify({
-          format: 2,
+          format: 3,
           ownerId,
           project: snapshot.project,
           expectedVersion: snapshot.expectedVersion,
@@ -242,20 +249,16 @@ export function createBrowserAutosaveRecoveryJournal(
     async recoverOutstanding(recover) {
       startOwnership();
       await ownershipReady;
-      const entries = recoveryEntryOwners(storage);
+      const recoverEntry = async (entry: RecoveryEntry) => {
+        const snapshot = readRecoveryEntry(storage, entry);
+        if (!snapshot || !(await recover(snapshot))) return 0;
+        storage.removeItem(entry.key);
+        return 1;
+      };
       let recovered = 0;
-      for (const candidateOwnerId of entries) {
-        if (candidateOwnerId === ownerId) {
-          const snapshot = readRecoveryEntry(
-            storage,
-            recoveryEntryKey(candidateOwnerId),
-            candidateOwnerId,
-          );
-          if (snapshot) {
-            await recover(snapshot);
-            storage.removeItem(recoveryEntryKey(candidateOwnerId));
-            recovered += 1;
-          }
+      for (const entry of recoveryEntries(storage)) {
+        if (entry.ownerId === ownerId) {
+          recovered += await recoverEntry(entry);
           continue;
         }
         if (!lockManager) {
@@ -264,25 +267,9 @@ export function createBrowserAutosaveRecoveryJournal(
           );
         }
         recovered += await lockManager.request(
-          recoveryLockName(candidateOwnerId),
+          recoveryLockName(entry.ownerId),
           { mode: "exclusive", ifAvailable: true },
-          async (lock) => {
-            if (!lock) {
-              return 0;
-            }
-            const candidateKey = recoveryEntryKey(candidateOwnerId);
-            const snapshot = readRecoveryEntry(
-              storage,
-              candidateKey,
-              candidateOwnerId,
-            );
-            if (!snapshot) {
-              return 0;
-            }
-            await recover(snapshot);
-            storage.removeItem(candidateKey);
-            return 1;
-          },
+          async (lock) => (lock ? recoverEntry(entry) : 0),
         );
       }
       return recovered;
@@ -369,22 +356,50 @@ export async function restoreAutosaveRecoveryJournal(
   io: ProjectRecoveryIo,
   journal: AutosaveRecoveryJournal,
 ): Promise<boolean> {
-  let workspace = await io.initialize();
+  let conversionError: FieldFrameConversionError | null = null;
+  let workspace: ProjectIoWorkspace | null = null;
+  try {
+    workspace = await io.initialize();
+  } catch (error) {
+    if (!(error instanceof FieldFrameConversionError)) throw error;
+    conversionError = error;
+  }
   await journal.ready?.();
   const recover = async (snapshot: ProjectRecoverySnapshot) => {
-    workspace = await restoreAutosaveRecoverySnapshot(io, workspace, snapshot);
+    if (conversionError && snapshot.unstatedFieldFrame) return false;
+    const readable = await inFieldCenter(io, snapshot);
+    if (!readable) return false;
+    workspace = await restoreAutosaveRecoverySnapshot(io, workspace, readable);
+    return true;
   };
+  const restored = await restoreOutstanding(journal, recover);
+  if (conversionError) throw conversionError;
+  return restored;
+}
+
+async function restoreOutstanding(
+  journal: AutosaveRecoveryJournal,
+  recover: (snapshot: ProjectRecoverySnapshot) => Promise<boolean>,
+): Promise<boolean> {
   if (journal.recoverOutstanding) {
     return (await journal.recoverOutstanding(recover)) > 0;
   }
   const snapshot = journal.read();
-  if (!snapshot?.project) {
-    return false;
-  }
-
-  await recover(snapshot);
+  if (!snapshot?.project || !(await recover(snapshot))) return false;
   journal.clear();
   return true;
+}
+
+async function inFieldCenter(
+  io: ProjectRecoveryIo,
+  snapshot: ProjectRecoverySnapshot,
+): Promise<ProjectRecoverySnapshot | null> {
+  return snapshot.unstatedFieldFrame && snapshot.project
+    ? io.convertRecoveredProject({
+        project: snapshot.project,
+        expectedVersion: snapshot.expectedVersion,
+      })
+    : snapshot;
 }
 
 async function restoreAutosaveRecoverySnapshot(
@@ -425,8 +440,7 @@ async function restoreAutosaveRecoverySnapshot(
 
 function readRecoveryEntry(
   storage: Pick<Storage, "getItem" | "removeItem">,
-  key: string,
-  ownerId: string,
+  { key, ownerId, unstatedFieldFrame }: RecoveryEntry,
 ): ProjectRecoverySnapshot | null {
   const raw = storage.getItem(key);
   if (!raw) {
@@ -435,7 +449,7 @@ function readRecoveryEntry(
   try {
     const record = JSON.parse(raw) as Partial<AutosaveRecoveryRecord>;
     if (
-      record.format !== 2 ||
+      record.format !== (unstatedFieldFrame ? 2 : 3) ||
       record.ownerId !== ownerId ||
       !record.project ||
       typeof record.project !== "object" ||
@@ -447,6 +461,7 @@ function readRecoveryEntry(
       project: record.project,
       expectedVersion: record.expectedVersion,
       dirty: true,
+      ...(unstatedFieldFrame ? { unstatedFieldFrame } : {}),
     };
   } catch {
     storage.removeItem(key);
@@ -454,23 +469,39 @@ function readRecoveryEntry(
   }
 }
 
-function recoveryEntryOwners(
+interface RecoveryEntry {
+  key: string;
+  ownerId: string;
+  unstatedFieldFrame?: true;
+}
+
+function recoveryEntries(
   storage: Partial<Pick<Storage, "length" | "key">>,
-): string[] {
+): RecoveryEntry[] {
   if (typeof storage.length !== "number" || typeof storage.key !== "function") {
     throw new AutosaveRecoveryOwnershipError(
       "Recovery storage cannot enumerate outstanding journal entries",
     );
   }
-  const owners: string[] = [];
+  const entries: RecoveryEntry[] = [];
   const prefix = `${browserRecoveryJournalKey}:`;
+  const unstatedPrefix = `${unstatedFrameRecoveryJournalKey}:`;
   for (let index = 0; index < storage.length; index += 1) {
     const key = storage.key(index);
     if (key?.startsWith(prefix)) {
-      owners.push(decodeURIComponent(key.slice(prefix.length)));
+      entries.push({
+        key,
+        ownerId: decodeURIComponent(key.slice(prefix.length)),
+      });
+    } else if (key?.startsWith(unstatedPrefix)) {
+      entries.push({
+        key,
+        ownerId: decodeURIComponent(key.slice(unstatedPrefix.length)),
+        unstatedFieldFrame: true,
+      });
     }
   }
-  return owners;
+  return entries;
 }
 
 function recoveryEntryKey(ownerId: string): string {

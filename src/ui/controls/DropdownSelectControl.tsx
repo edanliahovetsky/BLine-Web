@@ -9,6 +9,7 @@ export function DropdownSelectControl<T extends string>({
   menuTourTarget,
   disabled = false,
   options,
+  placeholder = "",
   value,
   onChange,
 }: {
@@ -16,7 +17,8 @@ export function DropdownSelectControl<T extends string>({
   menuTourTarget?: string;
   disabled?: boolean;
   options: readonly SelectControlOption<T>[];
-  value: T;
+  placeholder?: string;
+  value: T | null;
   onChange(value: T): void;
 }) {
   const listboxId = useId();
@@ -117,7 +119,7 @@ export function DropdownSelectControl<T extends string>({
         }}
       >
         <span className="dropdown-select-control__value">
-          {options[selectedIndex]?.label ?? ""}
+          {options[selectedIndex]?.label ?? placeholder}
         </span>
         <span className="dropdown-select-control__indicator" aria-hidden="true">
           <ChevronDownIcon size={12} />

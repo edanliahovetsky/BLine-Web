@@ -1,3 +1,4 @@
+import { authoredHeading } from "./heading";
 import { remapRangedConstraints } from "../constraints/rangedConstraints";
 import {
   getPathElementLinkedTargetId,
@@ -522,7 +523,7 @@ function elementAfterEdit(
   }
 
   if (edit.kind === "rotation") {
-    const rotation = normalizeRadians(edit.rotationRadians);
+    const rotation = authoredHeading(normalizeRadians(edit.rotationRadians));
     if (isRotationTarget(next)) {
       next.rotation_radians = rotation;
       return next;

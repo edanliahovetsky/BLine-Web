@@ -21,26 +21,26 @@ const asymmetricField: FieldGeometry = {
 describe("field coordinate bounds", () => {
   it("derives the effective coordinate domain from per-axis offsets", () => {
     expect(fieldCoordinateBounds(asymmetricField)).toEqual({
-      minX: 0,
-      maxX: 8,
-      minY: 0,
-      maxY: 5,
+      minX: -4,
+      maxX: 4,
+      minY: -2.5,
+      maxY: 2.5,
     });
     expect(
       isPointWithinFieldCoordinates(
-        { x_meters: 8, y_meters: 5 },
+        { x_meters: 4, y_meters: -2.5 },
         asymmetricField,
       ),
     ).toBe(true);
     expect(
       isPointWithinFieldCoordinates(
-        { x_meters: 8.01, y_meters: 5 },
+        { x_meters: 4.01, y_meters: -2.5 },
         asymmetricField,
       ),
     ).toBe(false);
     expect(
       isPointWithinFieldCoordinates(
-        { x_meters: Number.NaN, y_meters: 5 },
+        { x_meters: Number.NaN, y_meters: 2 },
         asymmetricField,
       ),
     ).toBe(false);
@@ -49,36 +49,36 @@ describe("field coordinate bounds", () => {
   it("clamps points without discarding their other properties", () => {
     expect(
       clampPointToFieldCoordinates(
-        { x_meters: 9, y_meters: -1, label: "retained" },
+        { x_meters: 9, y_meters: -3, label: "retained" },
         asymmetricField,
       ),
-    ).toEqual({ x_meters: 8, y_meters: 0, label: "retained" });
+    ).toEqual({ x_meters: 4, y_meters: -2.5, label: "retained" });
   });
 
   it("lets an existing overflow recover without increasing or crossing it", () => {
-    expect(coordinateEditBounds(9, 8)).toEqual({ min: 0, max: 9 });
+    expect(coordinateEditBounds(5, 8)).toEqual({ min: -4, max: 5 });
 
-    expect(coordinateEditBounds(-1, 8)).toEqual({ min: -1, max: 8 });
+    expect(coordinateEditBounds(-5, 8)).toEqual({ min: -5, max: 4 });
 
-    expect(coordinateEditBounds(4, 8)).toEqual({ min: 0, max: 8 });
+    expect(coordinateEditBounds(3, 8)).toEqual({ min: -4, max: 4 });
   });
 
   it("nudges overflow inward without jumping or allowing outward movement", () => {
-    const outside = { x_meters: 9, y_meters: 3 };
+    const outside = { x_meters: 5, y_meters: 2 };
     expect(
       movePointWithinFieldCoordinates(outside, 0.05, 0, asymmetricField),
     ).toEqual(outside);
     expect(
       movePointWithinFieldCoordinates(outside, -0.05, 0, asymmetricField),
-    ).toEqual({ x_meters: 8.95, y_meters: 3 });
+    ).toEqual({ x_meters: 4.95, y_meters: 2 });
     expect(
       movePointWithinFieldCoordinates(
-        { x_meters: 8, y_meters: 0 },
+        { x_meters: 4, y_meters: -2.5 },
         0.05,
         -0.05,
         asymmetricField,
       ),
-    ).toEqual({ x_meters: 8, y_meters: 0 });
+    ).toEqual({ x_meters: 4, y_meters: -2.5 });
   });
 
   it("keeps image padding below half of each Field dimension", () => {
@@ -98,9 +98,9 @@ describe("field coordinate bounds", () => {
       fieldCoordinateOffsetMaximumMeters(0.5),
     );
     const bounds = fieldCoordinateBounds(normalized);
-    expect(bounds.minX).toBe(0);
-    expect(bounds.maxX).toBeCloseTo(0.01);
-    expect(bounds.minY).toBe(0);
-    expect(bounds.maxY).toBe(1);
+    expect(bounds.minX).toBeCloseTo(-0.005);
+    expect(bounds.maxX).toBeCloseTo(0.005);
+    expect(bounds.minY).toBe(-0.5);
+    expect(bounds.maxY).toBe(0.5);
   });
 });

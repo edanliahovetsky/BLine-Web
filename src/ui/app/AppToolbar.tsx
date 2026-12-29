@@ -91,6 +91,7 @@ interface ToolbarActions {
   importFile(kind: "archive" | "config" | "path"): void;
   exportProjectFolder(): void | Promise<void>;
   exportProjectArchive(): void | Promise<void>;
+  downloadOriginal: (() => void) | null;
   exportConfig(): void | Promise<void>;
   exportPath(): void | Promise<void>;
   openWorkspaceFromMenu(id: string): Promise<void>;
@@ -249,6 +250,12 @@ export function AppToolbar({
                 void actions.exportProjectArchive();
               }}
             />
+            {actions.downloadOriginal ? (
+              <MenuAction
+                label="Download Original From Before 2027..."
+                onAction={actions.downloadOriginal}
+              />
+            ) : null}
             <div className="top-menu__separator" role="separator" />
             <MenuAction
               label="Import Path..."

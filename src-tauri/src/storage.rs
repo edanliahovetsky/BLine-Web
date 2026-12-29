@@ -110,6 +110,7 @@ const LEGACY_CLEANUP_TRANSACTION_DIR: &str = ".bline-legacy-cleanup-transaction"
 const LEGACY_CLEANUP_RETIRE_DIR: &str = ".bline-legacy-cleanup-retired";
 const LEGACY_CLEANUP_EXPECTED_VERSION: &str = "expected-version";
 const LEGACY_CLEANUP_FILE_MANIFEST: &str = "legacy-files.json";
+const ORIGINAL_PROJECT_DIR: &str = "original-coordinates";
 const LEGACY_PROJECT_FILE_PATHS: [&str; 4] = [
     ".bline-web/field-assets.json",
     ".bline-web/path-metadata.json",
@@ -284,6 +285,16 @@ pub fn storage_recreate_project_folder(
     // Use the exact adopted locator, not discovery rules for a newly picked folder.
     let dir = absolutize(Path::new(&directory_locator));
     recreate_project_folder_with_lock(&dir, &files, &project_storage_lock_path(&app)?)
+}
+
+#[tauri::command]
+pub fn storage_preserve_original_project_files(
+    app: AppHandle,
+    directory_locator: String,
+    expected: String,
+) -> Result<String, String> {
+    let dir = resolve_explicit_project_directory(&directory_locator)?;
+    preserve_original_project_files_with_lock(&dir, &expected, &project_storage_lock_path(&app)?)
 }
 
 /// Write the canonical snapshot used to migrate one explicitly identified legacy
@@ -493,6 +504,48 @@ fn read_project_text_file_set_locked(project_dir: &Path) -> Result<ProjectTextFi
         files,
         legacy_files,
     })
+}
+
+fn preserve_original_project_files_with_lock(
+    project_dir: &Path,
+    expected: &str,
+    lock_path: &Path,
+) -> Result<String, String> {
+    with_exclusive_project_lock(lock_path, || {
+        let files = read_managed_project_files(project_dir)?;
+        let legacy_files = read_legacy_project_files(project_dir)?;
+        if project_source_file_set_version(&files, &legacy_files) != expected {
+            return Err("storage-conflict: project file-set version mismatch".to_owned());
+        }
+        let original_dir = create_original_project_dir(project_dir)?;
+        for file in files.iter().chain(&legacy_files) {
+            let destination = original_dir.join(&file.relative_path);
+            if let Some(parent) = destination.parent() {
+                fs::create_dir_all(parent).map_err(error_string)?;
+            }
+            write_synced_text(&destination, &file.contents)?;
+        }
+        sync_directory(&original_dir)?;
+        sync_directory(project_dir)?;
+        Ok(original_dir.to_string_lossy().to_string())
+    })
+}
+
+fn create_original_project_dir(project_dir: &Path) -> Result<PathBuf, String> {
+    for attempt in 1..1000 {
+        let name = if attempt == 1 {
+            ORIGINAL_PROJECT_DIR.to_owned()
+        } else {
+            format!("{ORIGINAL_PROJECT_DIR}-{attempt}")
+        };
+        let candidate = project_dir.join(name);
+        match fs::create_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error_string(error)),
+        }
+    }
+    Err("Could not choose a folder for the original project files".to_owned())
 }
 
 fn write_project_text_file_set_with_lock(
@@ -1910,6 +1963,36 @@ mod tests {
             expected_version,
             &test_project_storage_lock_path(path),
         )
+    }
+
+    #[test]
+    fn preserving_originals_copies_every_byte_and_never_replaces_a_copy() {
+        let dir = temp_project_dir("preserve-original");
+        fs::create_dir_all(dir.join("paths")).unwrap();
+        fs::create_dir_all(dir.join(".bline-web")).unwrap();
+        fs::write(dir.join("config.json"), "{ }\n").unwrap();
+        fs::write(dir.join("paths/old.json"), "{\"path_elements\": [ ] }").unwrap();
+        fs::write(dir.join(".bline-web/state.json"), "{\"paths\":{}}").unwrap();
+        let lock_path = test_project_storage_lock_path(&dir);
+        let before = read_project_text_file_set(&dir).unwrap();
+
+        assert!(preserve_original_project_files_with_lock(&dir, "stale", &lock_path).is_err());
+        assert!(!dir.join(ORIGINAL_PROJECT_DIR).exists());
+
+        let first =
+            preserve_original_project_files_with_lock(&dir, &before.version, &lock_path).unwrap();
+        let second =
+            preserve_original_project_files_with_lock(&dir, &before.version, &lock_path).unwrap();
+
+        assert_ne!(first, second);
+        let copy = read_project_text_file_set(Path::new(&first)).unwrap();
+        assert_eq!(copy.files, before.files);
+        assert_eq!(copy.legacy_files, before.legacy_files);
+        assert_eq!(
+            read_project_text_file_set(&dir).unwrap().version,
+            before.version
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

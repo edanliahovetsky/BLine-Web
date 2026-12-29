@@ -6,6 +6,17 @@ import {
   type ProjectFileDamage,
   type ProjectTextFile,
 } from "../core/io/projectFiles";
+import {
+  findUnstatedFieldFrame,
+  UnstatedFieldFrameError,
+  type FieldFrameAnswer,
+} from "../core/io/fieldFrame";
+import {
+  convertTextFiles,
+  markOnly,
+  readableDocuments,
+  withCurrentLimitSignatures,
+} from "../core/io/fieldFrameFiles";
 import { openProjectFromLegacyWorkspace } from "../core/io/legacyWorkspace";
 import {
   deserializeBLineProjectFolder,
@@ -13,6 +24,8 @@ import {
 } from "../core/io/projectFolder";
 import {
   type FieldAssetPayload,
+  type FieldFrameStorageAdapter,
+  type FieldFrameConversionResult,
   type ProjectFolderAdapter,
   type ProjectReadSnapshot,
   type ProjectWorkspaceSummary,
@@ -32,7 +45,9 @@ export interface TauriStorageOptions {
   now?: () => Date;
 }
 
-export class TauriStorage implements ProjectFolderAdapter {
+export class TauriStorage
+  implements ProjectFolderAdapter, FieldFrameStorageAdapter
+{
   private readonly invoke: TauriInvoke;
   private readonly now: () => Date;
   private currentDirectoryLocator: string | null = null;
@@ -57,6 +72,11 @@ export class TauriStorage implements ProjectFolderAdapter {
   private readonly cleanupProofByLocator = new Map<
     string,
     { version: string; stableProjectId: string }
+  >();
+
+  private readonly fieldFrameAnswers = new Map<
+    string,
+    { version: string; legacySource: string; answer: FieldFrameAnswer }
   >();
 
   constructor(options: TauriStorageOptions = {}) {
@@ -98,10 +118,12 @@ export class TauriStorage implements ProjectFolderAdapter {
     options: { establishRecoveryOwnership?: boolean } = {},
   ): Promise<ProjectReadSnapshot> {
     const operationLocator = id ?? this.currentDirectoryLocator;
-    const result = await this.invoke<ProjectFileSetPayload>(
+    const stored = await this.invoke<ProjectFileSetPayload>(
       "storage_read_project_files",
       { directoryLocator: operationLocator },
     );
+    const answer = this.fieldFrameAnswer(stored);
+    const result = convertFileSet(stored, answer);
     if (id) {
       this.rememberFileSetWithoutStealingCurrentLocator(result, id);
     } else {
@@ -109,7 +131,7 @@ export class TauriStorage implements ProjectFolderAdapter {
     }
     this.legacyFilesByLocator.set(
       result.directoryLocator,
-      structuredClone(result.legacyFiles ?? []),
+      structuredClone(stored.legacyFiles ?? []),
     );
     this.legacyAttestationByLocator.delete(result.directoryLocator);
     this.cleanupProofByLocator.delete(result.directoryLocator);
@@ -183,7 +205,7 @@ export class TauriStorage implements ProjectFolderAdapter {
       if (options.establishRecoveryOwnership !== false) {
         this.damagedLegacyFilesByLocator.set(
           result.directoryLocator,
-          structuredClone(result.legacyFiles ?? []),
+          structuredClone(stored.legacyFiles ?? []),
         );
       }
     } else {
@@ -214,6 +236,67 @@ export class TauriStorage implements ProjectFolderAdapter {
         updatedAt: result.updatedAt,
       },
     };
+  }
+
+  async convertToFieldCenter(
+    storageId: string,
+    answer: FieldFrameAnswer,
+  ): Promise<FieldFrameConversionResult> {
+    const stored = await this.invoke<ProjectFileSetPayload>(
+      "storage_read_project_files",
+      { directoryLocator: storageId },
+    );
+    if (!findUnstatedFieldFrame(fileSetDocuments(stored))) {
+      return { converted: false, directoryPath: null };
+    }
+    const directoryPath = await this.invoke<string>(
+      "storage_preserve_original_project_files",
+      { directoryLocator: storageId, expected: stored.version },
+    );
+    this.fieldFrameAnswers.set(stored.directoryLocator, {
+      version: stored.version,
+      legacySource: legacySource(stored),
+      answer,
+    });
+    try {
+      const { project, summary } = await this.readProjectSnapshot(storageId);
+      if (
+        !this.damageByLocator.has(summary.id) &&
+        (stored.legacyFiles?.length ?? 0) === 0
+      ) {
+        await this.writeProjectFileSet(
+          withCurrentLimitSignatures(
+            project,
+            openProjectFiles(toProjectTextFiles(convertFileSet(stored).files))
+              .project,
+          ),
+          summary.version,
+          storageId,
+        );
+      }
+    } catch (error) {
+      this.fieldFrameAnswers.delete(stored.directoryLocator);
+      throw error;
+    }
+    return { converted: true, directoryPath };
+  }
+
+  private fieldFrameAnswer(stored: ProjectFileSetPayload): FieldFrameAnswer {
+    const unstated = findUnstatedFieldFrame(fileSetDocuments(stored));
+    if (!unstated) return markOnly;
+    const remembered = this.fieldFrameAnswers.get(stored.directoryLocator);
+    const onlyLegacyIsUnstated = !findUnstatedFieldFrame(
+      fileSetDocuments({ ...stored, legacyFiles: [] }),
+    );
+    if (
+      remembered &&
+      (remembered.version === stored.version ||
+        (onlyLegacyIsUnstated &&
+          remembered.legacySource === legacySource(stored)))
+    ) {
+      return remembered.answer;
+    }
+    throw new UnstatedFieldFrameError(unstated);
   }
 
   async getWorkspaceVersion(id: string): Promise<string> {
@@ -562,6 +645,32 @@ interface ProjectFileSetWritePayload {
   directoryLocator: string;
   version: string;
   updatedAt: string;
+}
+
+function fileSetDocuments(stored: ProjectFileSetPayload) {
+  return readableDocuments(
+    toProjectTextFiles([...stored.files, ...(stored.legacyFiles ?? [])]),
+  );
+}
+
+function legacySource(stored: ProjectFileSetPayload): string {
+  return JSON.stringify(stored.legacyFiles ?? []);
+}
+
+function convertFileSet(
+  stored: ProjectFileSetPayload,
+  answer: FieldFrameAnswer = markOnly,
+): ProjectFileSetPayload {
+  const convert = (files: ProjectFileSetPayload["files"]) =>
+    convertTextFiles(toProjectTextFiles(files), answer).map((file) => ({
+      relativePath: file.relativePath,
+      contents: file.text,
+    }));
+  return {
+    ...stored,
+    files: convert(stored.files),
+    ...(stored.legacyFiles ? { legacyFiles: convert(stored.legacyFiles) } : {}),
+  };
 }
 
 function toProjectTextFiles(

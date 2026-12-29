@@ -267,12 +267,14 @@ async function importHandoffPath(
     mimeType: "application/json",
     buffer: Buffer.from(
       JSON.stringify({
-        path_elements: anchors.map(([x, y, radius]) => ({
-          type: "translation",
-          x_meters: x,
-          y_meters: y,
-          intermediate_handoff_radius_meters: radius,
-        })),
+        path_elements: {
+          field_center: anchors.map(([x, y, radius]) => ({
+            type: "translation",
+            x_meters: x,
+            y_meters: y,
+            intermediate_handoff_radius_meters: radius,
+          })),
+        },
         constraints: {},
       }),
     ),

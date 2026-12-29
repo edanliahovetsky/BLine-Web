@@ -275,6 +275,8 @@ export function NumberStepperControl({
   };
 
   const commitDraft = (draft: string) => {
+    if (draft === formattedValue) return;
+
     const parsed = parseDraftNumber(draft);
 
     if (parsed === null) {

@@ -251,7 +251,9 @@ test("reopens, edits, simulates, and starts the optimizer offline", async ({
   await page.getByRole("menuitem", { name: "Export Path..." }).click();
   await expect.poll(() => savedFileCount(page)).toBe(1);
   const exported = JSON.parse((await savedFile(page, 0)).text);
-  expect(exported.path_elements[0].translation_target.x_meters).toBe(6.25);
+  expect(
+    exported.path_elements.field_center[0].translation_target.x_meters,
+  ).toBe(6.25);
   const timeline = page.getByLabel("Simulation time", { exact: true });
   const duration = Number(await timeline.getAttribute("max"));
   expect(duration).toBeGreaterThan(0);
@@ -904,8 +906,8 @@ test("an active canvas drag finishes and saves before the tab updates", async ({
   await prepareOffline(page);
   const canvas = page.getByTestId("path-stage-canvas");
   const anchor = modelToCanvasPoint(await requiredBox(canvas), {
-    x_meters: 5.7,
-    y_meters: 2.5,
+    x_meters: 2.57,
+    y_meters: 1.535,
   });
   await page.mouse.move(anchor.x, anchor.y);
   await page.mouse.down();
@@ -917,7 +919,7 @@ test("an active canvas drag finishes and saves before the tab updates", async ({
   expect(await pageRelease(page)).toBe(releaseId(production.release));
   await page.mouse.up();
   const x = await page.getByLabel("X (m)", { exact: true }).inputValue();
-  expect(Number(x)).not.toBeCloseTo(5.7, 2);
+  expect(Number(x)).not.toBeCloseTo(2.57, 2);
   await expect
     .poll(() => pageRelease(page))
     .toBe(releaseId(production.nextRelease));

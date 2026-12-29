@@ -1,8 +1,7 @@
 import {
+  awayFromBlueRadians,
   clampPointToFieldCoordinates,
   defaultFieldGeometry,
-  fieldCoordinateOffsetXMeters,
-  fieldCoordinateOffsetYMeters,
   type FieldGeometry,
 } from "../core/field/fieldConfig";
 import {
@@ -37,6 +36,12 @@ export interface StagePoint {
   x: number;
   y: number;
 }
+
+declare const stageRadiansTag: unique symbol;
+
+export type StageRadians = number & {
+  readonly [stageRadiansTag]: "clockwise from screen right";
+};
 
 export type StageRect = Pick<FieldViewport, "x" | "y" | "width" | "height">;
 
@@ -200,16 +205,50 @@ export function modelToStagePoint(
   point: PointMeters,
   viewport: FieldViewport,
 ): StagePoint {
-  const offsetX = fieldCoordinateOffsetXMeters(viewport.field);
-  const offsetY = fieldCoordinateOffsetYMeters(viewport.field);
-
   return fieldSceneToStagePoint(
-    {
-      x_meters: point.x_meters + offsetX,
-      y_meters: viewport.field.width_meters - point.y_meters - offsetY,
-    },
+    modelToFieldScene(point, viewport.field),
     viewport,
   );
+}
+
+export function modelToFieldScene(
+  point: PointMeters,
+  field: FieldGeometry,
+): PointMeters {
+  return {
+    x_meters: field.length_meters / 2 - point.x_meters,
+    y_meters: field.width_meters / 2 + point.y_meters,
+  };
+}
+
+export function headingToStageRadians(headingRadians: number): StageRadians {
+  return (Math.PI - headingRadians) as StageRadians;
+}
+
+export function headingTowardStagePoint(
+  center: StagePoint,
+  point: StagePoint,
+): number {
+  return Math.PI - Math.atan2(point.y - center.y, point.x - center.x);
+}
+
+export function screenStepToModel(
+  rightMeters: number,
+  upMeters: number,
+): PointMeters {
+  return { x_meters: 0 - rightMeters, y_meters: 0 - upMeters };
+}
+
+export function toLocalRobotPoint(
+  center: StagePoint,
+  point: StagePoint,
+  rotation: StageRadians,
+): StagePoint {
+  const dx = point.x - center.x;
+  const dy = point.y - center.y;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  return { x: dx * cos + dy * sin, y: dy * cos - dx * sin };
 }
 
 export function stageToModelPoint(
@@ -218,13 +257,11 @@ export function stageToModelPoint(
 ): PointMeters {
   const sceneX = (point.x - viewport.x) / viewport.scale;
   const sceneY = (point.y - viewport.y) / viewport.scale;
-  const offsetX = fieldCoordinateOffsetXMeters(viewport.field);
-  const offsetY = fieldCoordinateOffsetYMeters(viewport.field);
 
   return clampModelPoint(
     {
-      x_meters: sceneX - offsetX,
-      y_meters: viewport.field.width_meters - sceneY - offsetY,
+      x_meters: viewport.field.length_meters / 2 - sceneX,
+      y_meters: sceneY - viewport.field.width_meters / 2,
     },
     viewport.field,
   );
@@ -374,7 +411,7 @@ export function getElementHeadingRadians(
     }
   }
 
-  return 0;
+  return awayFromBlueRadians;
 }
 
 export function getNeighborAnchorPositions(

@@ -619,9 +619,10 @@ export function createProjectStore(
               false,
               createProjectSessionId(),
             );
-          } else {
-            set({ status: "idle" });
           }
+          set(({ persistenceDamage }) => ({
+            status: persistenceDamage ? "damaged" : "idle",
+          }));
           return null;
         },
         true,
@@ -696,6 +697,9 @@ export function createProjectStore(
               createProjectSessionId(),
             );
           }
+          set(({ persistenceDamage }) => ({
+            status: persistenceDamage ? "damaged" : "idle",
+          }));
           return null;
         },
         true,
@@ -720,7 +724,8 @@ export function createProjectStore(
     async reloadFromDisk() {
       // Conflict recovery: discard the in-memory edits and re-read the project from
       // disk, refreshing the version token so autosave resumes cleanly.
-      if (!get().project) {
+      const { project, status } = get();
+      if (!project) {
         return null;
       }
       return performProjectTransition(
@@ -732,16 +737,18 @@ export function createProjectStore(
             requireWorkspaceHandle(get().workspaceHandle),
           );
           requireCurrentProjectTransition(get, ownership);
-          return reloaded
-            ? adoptWorkspace(
-                set,
-                history,
-                io,
-                reloaded,
-                false,
-                createProjectSessionId(),
-              )
-            : null;
+          if (!reloaded) {
+            set({ status });
+            return null;
+          }
+          return adoptWorkspace(
+            set,
+            history,
+            io,
+            reloaded,
+            false,
+            createProjectSessionId(),
+          );
         },
         true,
         false,

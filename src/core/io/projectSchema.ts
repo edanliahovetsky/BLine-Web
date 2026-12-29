@@ -142,7 +142,7 @@ export type SerializedPathElement =
 export interface SerializedPathDocument {
   tank_drive_direction: "forward" | "backward";
   handoff_mode?: HandoffMode;
-  path_elements: SerializedPathElement[];
+  path_elements: { field_center: SerializedPathElement[] };
   constraints?: SerializedConstraints;
 }
 

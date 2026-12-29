@@ -1,3 +1,4 @@
+import { headingFromDegrees } from "../../core/model/heading";
 import { autoRadiiCapSolveInput } from "../../core/constraints/autoConstraintGeneration";
 import { projectConfigDefaultLookup } from "../../core/config/projectConfig";
 import {
@@ -24,24 +25,24 @@ function createExampleCanvasPath(config: ProjectConfig) {
     path_elements: [
       createWaypoint({
         translation_target: createTranslationTarget({
-          x_meters: 5.7,
-          y_meters: 2.5,
+          x_meters: 2.57,
+          y_meters: 1.535,
         }),
         rotation_target: createRotationTarget({
-          rotation_radians: Math.PI / 4,
+          rotation_radians: headingFromDegrees(-135),
         }),
       }),
       createTranslationTarget({
-        x_meters: 7.0,
-        y_meters: 4.0,
+        x_meters: 1.27,
+        y_meters: 0.035,
       }),
       createRotationTarget({
         t_ratio: 0.5,
-        rotation_radians: (3 * Math.PI) / 4,
+        rotation_radians: headingFromDegrees(-45),
       }),
       createTranslationTarget({
-        x_meters: 9.6,
-        y_meters: 4.0,
+        x_meters: -1.33,
+        y_meters: 0.035,
       }),
       createEventTrigger({
         t_ratio: 0.5,
@@ -49,11 +50,11 @@ function createExampleCanvasPath(config: ProjectConfig) {
       }),
       createWaypoint({
         translation_target: createTranslationTarget({
-          x_meters: 10.9,
-          y_meters: 5.5,
+          x_meters: -2.63,
+          y_meters: -1.465,
         }),
         rotation_target: createRotationTarget({
-          rotation_radians: Math.PI / 4,
+          rotation_radians: headingFromDegrees(-135),
         }),
       }),
     ],

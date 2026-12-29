@@ -13,13 +13,13 @@ import {
 import { createProjectDocument } from "../../../src/core/io/projectSchema";
 import { createProject } from "../../../src/core/model/project";
 import {
-  deserializePath,
-  deserializeProjectDocument,
+  deserializePath as readPath,
+  deserializeProjectDocument as readProjectDocument,
   serializePath,
   serializeProjectDocument,
 } from "../../../src/core/io/projectSerde";
 import {
-  deserializeProjectWorkspaceDocument,
+  deserializeProjectWorkspaceDocument as readProjectWorkspaceDocument,
   projectDocumentToWorkspaceDocument,
   serializeProjectWorkspaceDocument,
 } from "../../../src/core/io/workspaceSerde";
@@ -28,22 +28,46 @@ import {
   assertLegacyProjectWorkspaceDocument,
 } from "../../../src/core/io/legacyMigrationValidation";
 import {
-  deserializeProjectFiles,
+  deserializeProjectFiles as readProjectFiles,
   serializeProjectFiles,
 } from "../../../src/core/io/projectFiles";
 import {
   createBLineProjectArchive,
-  deserializeBLineProjectArchive,
+  deserializeBLineProjectArchive as readBLineProjectArchive,
   deserializeProjectConfig,
   serializeBLineRuntimeConfig,
   serializeProjectConfig,
 } from "../../../src/core/io/blineProject";
 import { stringifyBLineJson } from "../../../src/core/io/blineJson";
 import {
-  deserializeBLineProjectFolder,
+  deserializeBLineProjectFolder as readBLineProjectFolder,
   ProjectFolderLosslessMigrationError,
   serializeBLineProjectFolder,
 } from "../../../src/core/io/projectFolder";
+import { stated, statedFiles, statedText } from "../support/fieldFrameFixtures";
+
+const deserializePath = (
+  content: unknown,
+  options?: Parameters<typeof readPath>[1],
+) => readPath(stated(content), options);
+const deserializeProjectDocument = (
+  content: unknown,
+  options?: Parameters<typeof readProjectDocument>[1],
+) => readProjectDocument(stated(content), options);
+const deserializeProjectWorkspaceDocument = (content: unknown) =>
+  readProjectWorkspaceDocument(stated(content));
+const deserializeBLineProjectArchive = (content: unknown) =>
+  readBLineProjectArchive(stated(content));
+const deserializeProjectFiles = (
+  files: Parameters<typeof readProjectFiles>[0],
+) =>
+  readProjectFiles(
+    files.map((file) => ({ ...file, text: statedText(file.text) })),
+  );
+const deserializeBLineProjectFolder = (
+  files: Parameters<typeof readBLineProjectFolder>[0],
+  options?: Parameters<typeof readBLineProjectFolder>[1],
+) => readBLineProjectFolder(statedFiles(files), options);
 
 describe("project path serde", () => {
   it("rejects unknown handoff modes instead of silently dropping a target", () => {
@@ -79,11 +103,13 @@ describe("project path serde", () => {
     );
 
     expect(restored.path_elements).toHaveLength(path.path_elements.length);
-    expect(serializePath(restored).path_elements[0]).toMatchObject({
-      type: "translation",
-      x_meters: 0,
-      y_meters: 0,
-    });
+    expect(serializePath(restored).path_elements.field_center[0]).toMatchObject(
+      {
+        type: "translation",
+        x_meters: 0,
+        y_meters: 0,
+      },
+    );
   });
 
   it("ignores event triggers in the rotation ranged-constraint domain", () => {
@@ -203,15 +229,20 @@ describe("project path serde", () => {
 
     expect(serializePath(path)).toEqual({
       tank_drive_direction: "forward",
-      path_elements: [
-        { type: "translation", x_meters: 0, y_meters: 0 },
-        {
-          type: "waypoint",
-          translation_target: { x_meters: 1, y_meters: 1 },
-          rotation_target: { rotation_radians: 1.25, profiled_rotation: true },
-        },
-        { type: "event_trigger", t_ratio: 0.25, lib_key: "marker" },
-      ],
+      path_elements: {
+        field_center: [
+          { type: "translation", x_meters: 0, y_meters: 0 },
+          {
+            type: "waypoint",
+            translation_target: { x_meters: 1, y_meters: 1 },
+            rotation_target: {
+              rotation_radians: 1.25,
+              profiled_rotation: true,
+            },
+          },
+          { type: "event_trigger", t_ratio: 0.25, lib_key: "marker" },
+        ],
+      },
       constraints: {
         end_translation_tolerance_meters: 0.05,
         max_velocity_meters_per_sec: [
@@ -776,7 +807,7 @@ describe("project path serde", () => {
     ).rejects.toMatchObject({
       name: "ProjectFolderLosslessMigrationError",
       sourcePath: "paths/auto.json",
-      rawText: JSON.stringify(futurePath),
+      rawText: JSON.stringify(stated(futurePath)),
     } satisfies Partial<ProjectFolderLosslessMigrationError>);
 
     await expect(
@@ -1085,9 +1116,9 @@ describe("project document serde", () => {
     const serialized = serializeProjectDocument(project);
     const restored = deserializeProjectDocument(serialized);
 
-    expect(serialized.schema_version).toBe(1);
+    expect(serialized.schema_version).toBe(2);
     expect(restored).toMatchObject({
-      schema_version: 1,
+      schema_version: 2,
       project_id: "project-1",
       display_name: "Example",
       config: {
@@ -1177,7 +1208,7 @@ describe("project document serde", () => {
     ]);
   });
 
-  it("wraps a native legacy path document in the v1 project schema", () => {
+  it("wraps a native legacy path document in the project schema", () => {
     const restored = deserializeProjectDocument(
       {
         path_elements: [{ type: "translation", x_meters: 4, y_meters: 5 }],
@@ -1190,7 +1221,7 @@ describe("project document serde", () => {
     );
 
     expect(restored).toMatchObject({
-      schema_version: 1,
+      schema_version: 2,
       project_id: "legacy-id",
       display_name: "Legacy",
       path_file_name: "legacy-path.json",
@@ -1275,20 +1306,26 @@ describe("project document serde", () => {
     const restored = deserializeBLineProjectArchive(archive);
 
     expect(archive).toMatchObject({
-      bline_project_schema_version: 1,
+      bline_project_schema_version: 2,
       config: {
         kinematic_constraints: {
           default_intermediate_handoff_radius_meters: 0.42,
         },
       },
-      paths: [
-        {
-          file_name: "top_sweep.json",
-          path: {
-            path_elements: [{ type: "translation", x_meters: 1, y_meters: 2 }],
+      paths: {
+        field_center: [
+          {
+            file_name: "top_sweep.json",
+            path: {
+              path_elements: {
+                field_center: [
+                  { type: "translation", x_meters: 1, y_meters: 2 },
+                ],
+              },
+            },
           },
-        },
-      ],
+        ],
+      },
     });
     expect(restored.paths[0]).toMatchObject({
       path_id: "top_sweep.json",
@@ -1382,7 +1419,7 @@ describe("project document serde", () => {
     });
     const metadata = JSON.parse(await projectFile!.blob.text());
     expect(metadata).toMatchObject({
-      schema_version: 1,
+      schema_version: 2,
       project_id: "workspace-1",
       display_name: "Robot Autos",
       path_groups: [
@@ -1725,7 +1762,7 @@ describe("project document serde", () => {
     );
 
     expect(restored).toMatchObject({
-      schema_version: 1,
+      schema_version: 2,
       project_id: "project-1",
       display_name: "Top Sweep",
       active_path_id: "project-1",
@@ -1809,14 +1846,14 @@ describe("project document serde", () => {
     });
 
     const serializedPath = serializePath(project.path);
-    expect(serializedPath.path_elements[1]).toEqual({
+    expect(serializedPath.path_elements.field_center[1]).toEqual({
       type: "translation",
       x_meters: 1,
       y_meters: 0,
       intermediate_handoff_radius_meters: 0.4,
       handoff_radius_source: "auto",
     });
-    expect(serializedPath.path_elements[2]).not.toHaveProperty(
+    expect(serializedPath.path_elements.field_center[2]).not.toHaveProperty(
       "translation_target.handoff_radius_source",
     );
     expect(stringifyBLineJson(serializedPath)).toContain(

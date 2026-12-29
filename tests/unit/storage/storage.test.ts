@@ -368,7 +368,7 @@ describe("BrowserStorage", () => {
     );
     const legacyJson = JSON.stringify({
       ...record,
-      document: { ...record.document, schema_version: 2 },
+      document: { ...record.document, schema_version: 3 },
     });
     memory.setItem("bline-web:project:legacy-project", legacyJson);
     const storage = new BrowserStorage({ storage: memory });
@@ -1053,7 +1053,7 @@ describe("BrowserStorage", () => {
     const legacyJson = JSON.stringify({
       document: {
         ...serializeProjectWorkspaceDocument(workspace),
-        schema_version: 2,
+        schema_version: 3,
       },
       version: "future-v1",
       updatedAt: "2026-08-21T12:00:00.000Z",
@@ -1067,7 +1067,7 @@ describe("BrowserStorage", () => {
     expect(recovered.paths).toHaveLength(1);
     expect(storage.getCurrentProjectDamage()).toMatchObject({
       sourcePath: "legacy Project metadata",
-      rawText: expect.stringContaining('"schema_version":2'),
+      rawText: expect.stringContaining('"schema_version":3'),
     });
     await expect(
       storage.writeProject(recovered, "future-v1"),
@@ -1258,7 +1258,7 @@ describe("TauriStorage", () => {
       {
         relativePath: ".bline-web/state.json",
         contents: JSON.stringify({
-          schema_version: 2,
+          schema_version: 3,
           editor_config: { gui: {}, kinematic_constraints: {} },
           paths: {},
         }),

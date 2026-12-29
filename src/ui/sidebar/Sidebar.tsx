@@ -249,10 +249,8 @@ export function Sidebar({
 
     const convertedElement = createConvertedElement(
       activePath.path,
-      project.config,
       selectedElementIndex,
       type,
-      fieldGeometry,
     );
     if (!convertedElement) {
       return;

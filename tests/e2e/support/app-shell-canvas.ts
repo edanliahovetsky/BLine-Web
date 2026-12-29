@@ -115,7 +115,6 @@ export async function simulationProgress(page: Page): Promise<{
 export function modelToCanvasPoint(box: Bounds, point: PointMeters) {
   const fieldLengthMeters = 17.54;
   const fieldWidthMeters = 9.07;
-  const fieldCoordinateOffsetMeters = 0.5;
   const padding = Math.min(24, box.width / 12, box.height / 12);
   const availableWidth = Math.max(1, box.width - padding * 2);
   const availableHeight = Math.max(1, box.height - padding * 2);
@@ -132,10 +131,8 @@ export function modelToCanvasPoint(box: Bounds, point: PointMeters) {
   const viewportY = box.y + (box.height - viewportHeight) / 2;
 
   return {
-    x: viewportX + (point.x_meters + fieldCoordinateOffsetMeters) * scale,
-    y:
-      viewportY +
-      (fieldWidthMeters - point.y_meters - fieldCoordinateOffsetMeters) * scale,
+    x: viewportX + (fieldLengthMeters / 2 - point.x_meters) * scale,
+    y: viewportY + (fieldWidthMeters / 2 + point.y_meters) * scale,
   };
 }
 

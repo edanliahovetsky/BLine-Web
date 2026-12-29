@@ -4,7 +4,7 @@ import {
 } from "../config/projectConfig";
 import type { PathModel } from "./path";
 
-export const projectSchemaVersion = 1;
+export const projectSchemaVersion = 2;
 
 export type ProjectSchemaVersion = typeof projectSchemaVersion;
 export type ProjectConfig = CanonicalProjectConfig;

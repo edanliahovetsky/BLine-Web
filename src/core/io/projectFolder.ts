@@ -68,7 +68,7 @@ interface ImportRecord {
   autosPath: string;
 }
 
-export const autosEditorStateSchemaVersion = 1;
+export const autosEditorStateSchemaVersion = 2;
 export const autosEditorStatePath = ".bline-web/state.json";
 
 type AutosEditorKinematicConstraints = Pick<
@@ -127,6 +127,30 @@ export function serializeBLineProjectFolder(
   };
 }
 
+export async function readProjectFolderDocuments(
+  files: readonly ProjectFolderImportFile[],
+): Promise<(ProjectTextFile & { autosPath: string })[]> {
+  const records = createImportRecords(files);
+  const documents = records.some(({ autosPath }) =>
+    /^project\.json$/i.test(autosPath),
+  )
+    ? projectDocuments
+    : legacyProjectDocuments;
+  return Promise.all(
+    records
+      .filter(({ autosPath }) => documents.test(autosPath))
+      .map(async ({ file, rawPath, autosPath }) => ({
+        relativePath: rawPath,
+        autosPath,
+        text: await file.text(),
+      })),
+  );
+}
+
+const projectDocuments = /^((config|project)\.json|paths\/[^/]+\.json)$/i;
+const legacyProjectDocuments =
+  /^((config|pathgroups)\.json|paths\/[^/]+\.json|\.bline-web\/(state|path-metadata|field-assets)\.json)$/i;
+
 export async function deserializeBLineProjectFolder(
   files: readonly ProjectFolderImportFile[],
   options: DeserializeBLineProjectFolderOptions = {},
@@ -159,8 +183,7 @@ export async function deserializeBLineProjectFolder(
   if (projectRecord) {
     const projectFiles = await Promise.all(
       records.flatMap((record) =>
-        /^(config|project)\.json$/i.test(record.autosPath) ||
-        /^paths\/[^/]+\.json$/i.test(record.autosPath)
+        projectDocuments.test(record.autosPath)
           ? [
               record.file.text().then(
                 (text): ProjectTextFile => ({

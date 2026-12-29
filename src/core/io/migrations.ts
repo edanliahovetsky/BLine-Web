@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from "./projectSchema";
+import type { JsonObject } from "./projectSchema";
 import { projectSchemaVersion } from "./projectSchema";
 
 export interface LegacyPathProjectDefaults {
@@ -33,20 +33,15 @@ export function migrateProjectDocument(
         path: input,
         config: {},
       },
-      applied_migrations: ["legacy-path-document-to-v1-project"],
+      applied_migrations: ["path-document-to-project"],
     };
   }
 
   throw new Error("Unsupported project document schema");
 }
 
-function isNativePathDocument(
-  input: unknown,
-): input is JsonObject | JsonValue[] {
-  return (
-    Array.isArray(input) ||
-    (isObject(input) && Array.isArray(input.path_elements))
-  );
+function isNativePathDocument(input: unknown): input is JsonObject {
+  return isObject(input) && isObject(input.path_elements);
 }
 
 function isObject(input: unknown): input is JsonObject {

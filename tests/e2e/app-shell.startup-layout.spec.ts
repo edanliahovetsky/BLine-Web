@@ -119,13 +119,13 @@ test("starts new users in a focused start center", async ({ page }) => {
     "1. Waypoint",
   );
   await expect(page.getByTestId("path-element-row-0")).toContainText(
-    "5.70, 2.50 m",
+    "2.57, 1.53 m",
   );
   await expect(page.getByTestId("path-element-row-5")).toContainText(
     "6. Waypoint",
   );
   await expect(page.getByTestId("path-element-row-5")).toContainText(
-    "10.90, 5.50 m",
+    "-2.63, -1.47 m",
   );
   await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Fit view" })).toBeVisible();

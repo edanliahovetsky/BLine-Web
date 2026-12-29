@@ -37,6 +37,7 @@ import {
   type SerializedProjectDocument,
   createProjectDocument,
 } from "./projectSchema";
+import { readFieldCenterElements } from "./fieldFrame";
 import { migrateProjectDocument } from "./migrations";
 
 export type DefaultLookup = (key: string) => number | null | undefined;
@@ -133,7 +134,7 @@ export function serializePath(path: PathModel): SerializedPathDocument {
   const constraints = serializeConstraints(path);
 
   return {
-    path_elements: pathElements,
+    path_elements: { field_center: pathElements },
     tank_drive_direction: path.tank_drive_direction ?? "forward",
     ...(path.handoff_mode ? { handoff_mode: path.handoff_mode } : {}),
     ...(Object.keys(constraints).length ? { constraints } : {}),
@@ -145,7 +146,7 @@ export function deserializePath(
   defaultLookup?: DefaultLookup,
   context = "Path",
 ): PathModel {
-  const { items, rangedBlock, constraints } = readPathInput(input);
+  const { items, rangedBlock, constraints } = readPathInput(input, context);
   const mode = parseHandoffMode(
     isObject(input) ? input.handoff_mode : undefined,
   );
@@ -309,7 +310,7 @@ export function deserializeProjectDocument(
   });
   const document = migration.document;
 
-  if (!isObject(document.path) && !Array.isArray(document.path)) {
+  if (!isObject(document.path)) {
     throw new Error("Project document is missing a path object");
   }
 
@@ -387,20 +388,17 @@ function serializeConstraints(path: PathModel): SerializedConstraints {
   return constraints;
 }
 
-function readPathInput(input: unknown): {
+function readPathInput(
+  input: unknown,
+  context: string,
+): {
   items: unknown[];
   rangedBlock: unknown;
   constraints: ReturnType<typeof createConstraints>;
 } {
-  if (Array.isArray(input)) {
-    return { items: input, rangedBlock: [], constraints: createConstraints() };
-  }
-
-  if (!isObject(input)) {
-    return { items: [], rangedBlock: [], constraints: createConstraints() };
-  }
-
-  const constraintsBlock = isObject(input.constraints) ? input.constraints : {};
+  const items = readFieldCenterElements(input, context);
+  const constraintsBlock =
+    isObject(input) && isObject(input.constraints) ? input.constraints : {};
   const rangedBlock: JsonObject[] = [];
 
   for (const [key, value] of Object.entries(constraintsBlock)) {
@@ -416,7 +414,7 @@ function readPathInput(input: unknown): {
   }
 
   return {
-    items: Array.isArray(input.path_elements) ? input.path_elements : [],
+    items,
     rangedBlock,
     constraints: readConstraints(constraintsBlock),
   };

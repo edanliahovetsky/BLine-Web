@@ -1,3 +1,4 @@
+import { authoredHeading, headingFromDegrees } from "../../core/model/heading";
 import { useMemo, useState } from "react";
 import { LinkedTargetsCanvas } from "../../canvas/LinkedTargetsCanvas";
 import { elementColors } from "../../canvas/elementStyle";
@@ -7,7 +8,9 @@ import type {
   LinkedTargetKind,
   Project,
 } from "../../core/model/project";
+import { headingToStageRadians } from "../../canvas/geometry";
 import {
+  awayFromBlueRadians,
   coordinateEditBounds,
   fieldCoordinateLengthMeters,
   fieldCoordinateWidthMeters,
@@ -103,9 +106,9 @@ export function LinkedTargetsDialog({
     const targetId = projectStore.getState().createLinkedTarget({
       display_name: nextLinkedTargetName(project, kind),
       kind,
-      x_meters: coordinateLength / 2,
-      y_meters: coordinateWidth / 2,
-      rotation_radians: kind === "waypoint" ? 0 : null,
+      x_meters: 0,
+      y_meters: 0,
+      rotation_radians: kind === "waypoint" ? awayFromBlueRadians : null,
       locked: false,
     });
     setSelectedTargetId(targetId);
@@ -291,9 +294,9 @@ export function LinkedTargetsDialog({
                     y_meters: position.y_meters,
                   })
                 }
-                onRotateTarget={(targetId, rotation_radians) =>
+                onRotateTarget={(targetId, radians) =>
                   projectStore.getState().updateLinkedTarget(targetId, {
-                    rotation_radians,
+                    rotation_radians: authoredHeading(radians),
                   })
                 }
               />
@@ -387,7 +390,7 @@ export function LinkedTargetsDialog({
                       disabled={Boolean(selectedTarget.locked)}
                       onChange={(degrees) =>
                         updateTarget(selectedTarget.target_id, {
-                          rotation_radians: degreesToRadians(degrees),
+                          rotation_radians: headingFromDegrees(degrees),
                         })
                       }
                     />
@@ -485,7 +488,7 @@ function LinkedTargetListGlyph({ target }: { target: LinkedTarget }) {
     >
       {target.kind === "waypoint" ? (
         <g
-          transform={`rotate(${-radiansToDegrees(target.rotation_radians ?? 0)})`}
+          transform={`rotate(${radiansToDegrees(headingToStageRadians(target.rotation_radians ?? 0))})`}
         >
           <rect
             x="-12.2"
@@ -542,8 +545,4 @@ function formatLinkedTargetKind(kind: LinkedTargetKind): string {
 
 function radiansToDegrees(radians: number): number {
   return radians * (180 / Math.PI);
-}
-
-function degreesToRadians(degrees: number): number {
-  return degrees * (Math.PI / 180);
 }

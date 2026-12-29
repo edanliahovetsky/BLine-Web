@@ -130,8 +130,8 @@ for (const background of ["built-in", "grid", "custom"] as const) {
 
     await page.mouse.click(firstAnchor.x, firstAnchor.y);
     await expect(selectedRow).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByLabel("X (m)")).toHaveValue("5.7");
-    await expect(page.getByLabel("Y (m)")).toHaveValue("2.5");
+    await expect(page.getByLabel("X (m)")).toHaveValue("2.57");
+    await expect(page.getByLabel("Y (m)")).toHaveValue("1.54");
     const pixiCanvas = page.getByTestId("path-stage-pixi-canvas");
     const rendererInstanceId = await pixiCanvas.getAttribute(
       "data-renderer-instance-id",
@@ -154,7 +154,7 @@ for (const background of ["built-in", "grid", "custom"] as const) {
     expect(duringDrag.overlayDrawCount).toBe(beforeDrag.overlayDrawCount);
     await page.mouse.up();
 
-    await expect(page.getByLabel("X (m)")).not.toHaveValue("5.7");
+    await expect(page.getByLabel("X (m)")).not.toHaveValue("2.57");
     await expect(page.getByTestId("save-status")).toContainText("Saved");
     await expect(pixiCanvas).toHaveAttribute(
       "data-renderer-instance-id",
@@ -204,8 +204,8 @@ test("keeps the rotation handle attached while dragging selected elements", asyn
 
   const canvas = page.getByTestId("path-stage-canvas");
   const center = modelToCanvasPoint(await requiredBox(canvas), {
-    x_meters: 8.3,
-    y_meters: 4.0,
+    x_meters: -0.03,
+    y_meters: 0.035,
   });
   const selectedNodeBefore = await canvasNodePosition(
     page,
@@ -245,20 +245,20 @@ test("defers autosave while a dirty canvas drag is active", async ({
 
   const canvas = page.getByTestId("path-stage-canvas");
   const firstAnchor = modelToCanvasPoint(await requiredBox(canvas), {
-    x_meters: 5.7,
-    y_meters: 2.5,
+    x_meters: 2.57,
+    y_meters: 1.535,
   });
 
   await page.mouse.click(firstAnchor.x, firstAnchor.y);
   await expect
     .poll(async () => Number(await page.getByLabel("X (m)").inputValue()))
-    .toBeCloseTo(5.7, 2);
+    .toBeCloseTo(2.57, 2);
 
-  await page.getByLabel("X (m)").fill("5.750");
+  await page.getByLabel("X (m)").fill("2.520");
 
   const movedAnchor = modelToCanvasPoint(await requiredBox(canvas), {
-    x_meters: 5.75,
-    y_meters: 2.5,
+    x_meters: 2.52,
+    y_meters: 1.535,
   });
   await page.mouse.move(movedAnchor.x, movedAnchor.y);
   await page.mouse.down();
@@ -415,13 +415,13 @@ test("creates every path element type from the inspector menu", async ({
     "Translation",
   ]);
   await menu.getByRole("menuitem", { name: "Translation" }).click();
-  await expect(page.getByLabel("X (m)")).toHaveValue("9.52");
-  await expect(page.getByLabel("Y (m)")).toHaveValue("4.89");
+  await expect(page.getByLabel("X (m)")).toHaveValue("-0.75");
+  await expect(page.getByLabel("Y (m)")).toHaveValue("-0.35");
 
   const ghostPosition = await canvasNodePosition(page, "path-element-node--1");
   await addElement.click();
   await page.getByRole("menuitem", { name: "Waypoint" }).click();
-  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("0");
+  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("180");
   await expect
     .poll(() => canvasNodePosition(page, "path-element-node-1"))
     .toMatchObject({
@@ -481,37 +481,37 @@ test("places every path element type with the canvas tools", async ({
   await expect(eventTool).toBeDisabled();
 
   const waypointPoint = modelToCanvasPoint(canvasBox, {
-    x_meters: 3,
-    y_meters: 3,
+    x_meters: 5.27,
+    y_meters: 1.035,
   });
   await waypointTool.click();
   await page.mouse.click(waypointPoint.x, waypointPoint.y);
-  await expect(page.getByLabel("X (m)")).toHaveValue("3");
-  await expect(page.getByLabel("Y (m)")).toHaveValue("3");
+  await expect(page.getByLabel("X (m)")).toHaveValue("5.27");
+  await expect(page.getByLabel("Y (m)")).toHaveValue("1.04");
 
   const translationPoint = modelToCanvasPoint(canvasBox, {
-    x_meters: 9,
-    y_meters: 3,
+    x_meters: -0.73,
+    y_meters: 1.035,
   });
   await translationTool.click();
   await page.mouse.click(translationPoint.x, translationPoint.y);
-  await expect(page.getByLabel("X (m)")).toHaveValue("9");
-  await expect(page.getByLabel("Y (m)")).toHaveValue("3");
+  await expect(page.getByLabel("X (m)")).toHaveValue("-0.73");
+  await expect(page.getByLabel("Y (m)")).toHaveValue("1.04");
   await expect(rotationTool).toBeEnabled();
   await expect(eventTool).toBeEnabled();
 
   const rotationPoint = modelToCanvasPoint(canvasBox, {
-    x_meters: 6,
-    y_meters: 3,
+    x_meters: 2.27,
+    y_meters: 1.035,
   });
   await rotationTool.click();
   await page.mouse.click(rotationPoint.x, rotationPoint.y);
-  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("0");
+  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("180");
   await expect(page.getByLabel("Rotation Pos (0-1)")).toHaveValue("0.5");
 
   const eventPoint = modelToCanvasPoint(canvasBox, {
-    x_meters: 7.5,
-    y_meters: 3,
+    x_meters: 0.77,
+    y_meters: 1.035,
   });
   await eventTool.click();
   await page.mouse.click(eventPoint.x, eventPoint.y);
@@ -535,8 +535,8 @@ test("draws curves from the canvas tool and cancels safely", async ({
   const curveTool = page.getByRole("button", { name: "Curve tool" });
   const selectTool = page.getByRole("button", { name: "Select tool" });
   const cancelledStart = modelToCanvasPoint(canvasBox, {
-    x_meters: 6.1,
-    y_meters: 3.3,
+    x_meters: 2.17,
+    y_meters: 0.735,
   });
 
   await expect(page.getByRole("button", { name: "Add curve" })).toHaveCount(0);
@@ -551,12 +551,12 @@ test("draws curves from the canvas tool and cancels safely", async ({
   await expect(selectTool).toHaveAttribute("aria-pressed", "true");
 
   const appendedStart = modelToCanvasPoint(canvasBox, {
-    x_meters: 12,
-    y_meters: 4,
+    x_meters: -3.73,
+    y_meters: 0.035,
   });
   const appendedEnd = modelToCanvasPoint(canvasBox, {
-    x_meters: 14,
-    y_meters: 6,
+    x_meters: -5.73,
+    y_meters: -1.965,
   });
   await curveTool.click();
   await page.mouse.move(appendedStart.x, appendedStart.y);
@@ -577,8 +577,8 @@ test("draws curves from the canvas tool and cancels safely", async ({
     "aria-pressed",
     "true",
   );
-  await expect(page.getByLabel("X (m)")).toHaveValue("12");
-  await expect(page.getByLabel("Y (m)")).toHaveValue("4");
+  await expect(page.getByLabel("X (m)")).toHaveValue("-3.73");
+  await expect(page.getByLabel("Y (m)")).toHaveValue("0.04");
   await expect(selectTool).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -706,12 +706,12 @@ test("range-selects and toggles elements for shared property editing", async ({
   const sharedX = page.getByLabel("X (m)");
   await sharedX.fill("6.5");
   await sharedX.press("Enter");
-  await expect(first).toHaveAttribute("aria-label", /6\.50, 2\.50 m/);
-  await expect(second).toHaveAttribute("aria-label", /6\.50, 4\.00 m/);
+  await expect(first).toHaveAttribute("aria-label", /6\.50, 1\.53 m/);
+  await expect(second).toHaveAttribute("aria-label", /6\.50, 0\.04 m/);
 
   await runEditMenuAction(page, "Undo");
-  await expect(first).toHaveAttribute("aria-label", /5\.70, 2\.50 m/);
-  await expect(second).toHaveAttribute("aria-label", /7\.00, 4\.00 m/);
+  await expect(first).toHaveAttribute("aria-label", /2\.57, 1\.53 m/);
+  await expect(second).toHaveAttribute("aria-label", /1\.27, 0\.04 m/);
 });
 
 test("persists the inspector tab while keeping header actions available", async ({
@@ -830,8 +830,8 @@ test("keeps outer sidebar scroll while selected canvas elements scroll within th
 
   const canvas = page.getByTestId("path-stage-canvas");
   const firstAnchor = modelToCanvasPoint(await requiredBox(canvas), {
-    x_meters: 5.7,
-    y_meters: 2.5,
+    x_meters: 2.57,
+    y_meters: 1.535,
   });
   await page.mouse.click(firstAnchor.x, firstAnchor.y);
   await expect(page.getByTestId("path-element-row-0")).toHaveAttribute(
@@ -984,12 +984,12 @@ test("rotates selected elements from the front dot @webkit-canvas", async ({
   await gotoSampleEditor(page);
 
   await page.getByTestId("path-element-row-2").click();
-  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("135");
+  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("-45");
 
   const canvas = page.getByTestId("path-stage-canvas");
   const center = modelToCanvasPoint(await requiredBox(canvas), {
-    x_meters: 8.3,
-    y_meters: 4.0,
+    x_meters: -0.03,
+    y_meters: 0.035,
   });
 
   const front = await canvasNodePosition(page, "rotation-handle");
@@ -1001,16 +1001,11 @@ test("rotates selected elements from the front dot @webkit-canvas", async ({
 
   await expect
     .poll(async () =>
-      Number(await page.getByLabel("Rotation (deg)").inputValue()),
+      Math.abs(Number(await page.getByLabel("Rotation (deg)").inputValue())),
     )
-    .toBeGreaterThan(-5);
-  await expect
-    .poll(async () =>
-      Number(await page.getByLabel("Rotation (deg)").inputValue()),
-    )
-    .toBeLessThan(5);
+    .toBeGreaterThan(175);
   await runEditMenuAction(page, "Undo");
-  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("135");
+  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("-45");
 });
 
 test("hides selection ink during hover and dragging without deselecting elements @webkit-canvas", async ({
@@ -1104,7 +1099,7 @@ test("rotates an unselected waypoint from anywhere on its front face without jum
     /url\(.+\).*crosshair/,
   );
   await page.mouse.down();
-  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("45");
+  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("-135");
   await page.mouse.move(box.x + center.x + grab.y, box.y + center.y - grab.x, {
     steps: 8,
   });
@@ -1113,7 +1108,7 @@ test("rotates an unselected waypoint from anywhere on its front face without jum
     .poll(async () =>
       Number(await page.getByLabel("Rotation (deg)").inputValue()),
     )
-    .toBeCloseTo(135, 0);
+    .toBeCloseTo(-45, 0);
   expect(
     pointDistance(
       center,
@@ -1121,7 +1116,7 @@ test("rotates an unselected waypoint from anywhere on its front face without jum
     ),
   ).toBeLessThan(1);
   await runEditMenuAction(page, "Undo");
-  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("45");
+  await expect(page.getByLabel("Rotation (deg)")).toHaveValue("-135");
 });
 
 test("marks the start and end of the path in the element list", async ({

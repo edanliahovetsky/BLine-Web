@@ -50,8 +50,8 @@ test("event trigger preview matches its committed angle while either neighbor mo
     const renderer = await PixiPathRenderer.create(stageSize, field);
     try {
       return [
-        { index: 3, position: { x_meters: 8, y_meters: 2 } },
-        { index: 5, position: { x_meters: 12.5, y_meters: 3 } },
+        { index: 3, position: { x_meters: 1, y_meters: 2.5 } },
+        { index: 5, position: { x_meters: -3.5, y_meters: 1.5 } },
       ].map(({ index, position }) => {
         const selected = { ...input, selectedElementIndex: index };
         renderer.update(selected);
@@ -118,7 +118,7 @@ test("cached layers match a full redraw through canvas edits @webkit-canvas", as
     const stageSize = { width: 600, height: 360 };
     const pathAt = (y: number) =>
       createPathModel({
-        path_elements: [-5, 30].map((x) =>
+        path_elements: [14, -21].map((x) =>
           createWaypoint({
             translation_target: createTranslationTarget({
               x_meters: x,
@@ -132,17 +132,17 @@ test("cached layers match a full redraw through canvas edits @webkit-canvas", as
       viewport: createFieldViewport(stageSize, 24, field.geometry),
       field,
       path: createPathModel({
-        path_elements: [2, 10].map((x) =>
+        path_elements: [7, -1].map((x) =>
           createWaypoint({
             translation_target: createTranslationTarget({
               x_meters: x,
-              y_meters: 2,
+              y_meters: 2.5,
             }),
           }),
         ),
       }),
       overlayPaths: [
-        { pathId: "ghost", displayName: "Ghost", path: pathAt(4) },
+        { pathId: "ghost", displayName: "Ghost", path: pathAt(0.5) },
       ],
       hoveredOverlayPathId: null,
       selectedElementIndex: 0,
@@ -198,7 +198,7 @@ test("cached layers match a full redraw through canvas edits @webkit-canvas", as
       capture("unchanged scene");
       input = {
         ...input,
-        positionPreview: new Map([[0, { x_meters: 3, y_meters: 3 }]]),
+        positionPreview: new Map([[0, { x_meters: 6, y_meters: 1.5 }]]),
       };
       capture("drag active waypoint");
       input = { ...input, hoveredOverlayPathId: "ghost" };
@@ -207,7 +207,7 @@ test("cached layers match a full redraw through canvas edits @webkit-canvas", as
       capture("leave ghost path");
       input = {
         ...input,
-        overlayPaths: [{ ...input.overlayPaths[0], path: pathAt(6) }],
+        overlayPaths: [{ ...input.overlayPaths[0], path: pathAt(-1.5) }],
       };
       capture("edit ghost path");
       const overlays = input.overlayPaths;
@@ -252,8 +252,8 @@ test("cached layers match a full redraw through canvas edits @webkit-canvas", as
             target_id: "linked",
             display_name: "Linked",
             kind: "translation",
-            x_meters: 3,
-            y_meters: 3,
+            x_meters: 6,
+            y_meters: 1.5,
           },
         ],
         selectedLinkedTargetId: "linked",
@@ -261,7 +261,7 @@ test("cached layers match a full redraw through canvas edits @webkit-canvas", as
       capture("linked-element scene");
       input = {
         ...input,
-        linkedTargets: [{ ...input.linkedTargets![0], x_meters: 6 }],
+        linkedTargets: [{ ...input.linkedTargets![0], x_meters: 3 }],
       };
       capture("drag linked element");
       return results;
@@ -333,7 +333,7 @@ test("Open Edge body pixels fit bumper dimensions and only selection ink pulses 
       ...createFieldViewport(stageSize, 24, field.geometry),
       scale: 50,
     };
-    const position = { x_meters: 6, y_meters: 4 };
+    const position = { x_meters: 3, y_meters: 0.5 };
     const originalCenter = modelToStagePoint(position, viewport);
     viewport.x += 300 - originalCenter.x;
     viewport.y += 180 - originalCenter.y;
@@ -358,16 +358,23 @@ test("Open Edge body pixels fit bumper dimensions and only selection ink pulses 
       simulationEventPulse: 0,
       curvePreview: null,
     };
-    const translation = (x = 6) =>
+    const facingRight = createRotationTarget({
+      rotation_radians: Math.PI,
+      t_ratio: 0.5,
+    });
+    const translation = (x = 3) =>
       createTranslationTarget({ ...position, x_meters: x });
-    const anchors = [translation(3), translation(9)];
+    const anchors = [translation(6), translation(0)];
     const cases = [
       {
         name: "waypoint",
         index: 0,
         path: createPathModel({
           path_elements: [
-            createWaypoint({ translation_target: translation() }),
+            createWaypoint({
+              translation_target: translation(),
+              rotation_target: facingRight,
+            }),
           ],
         }),
         baselinePath: null,
@@ -376,11 +383,7 @@ test("Open Edge body pixels fit bumper dimensions and only selection ink pulses 
         name: "rotation",
         index: 1,
         path: createPathModel({
-          path_elements: [
-            anchors[0],
-            createRotationTarget({ t_ratio: 0.5 }),
-            anchors[1],
-          ],
+          path_elements: [anchors[0], facingRight, anchors[1]],
         }),
         baselinePath: createPathModel({ path_elements: anchors }),
       },
@@ -598,7 +601,7 @@ test("Open Edge body pixels fit bumper dimensions and only selection ink pulses 
         if (name === "simulation") {
           scene.simulationPlaying = true;
           scene.simulationResult = {
-            poses_by_time: new Map([[0, [6, 4, 0] as const]]),
+            poses_by_time: new Map([[0, [3, 0.5, Math.PI] as const]]),
             times_sorted: [0],
             total_time_s: 1,
             global_s_by_time: new Map(),
@@ -707,7 +710,7 @@ test("Open Edge body pixels fit bumper dimensions and only selection ink pulses 
               createWaypoint({
                 translation_target: translation(),
                 rotation_target: createRotationTarget({
-                  rotation_radians: Math.PI / 6,
+                  rotation_radians: Math.PI / 6 + Math.PI,
                 }),
               }),
             ],
@@ -736,6 +739,7 @@ test("Open Edge body pixels fit bumper dimensions and only selection ink pulses 
                   ...position,
                   intermediate_handoff_radius_meters: 1.5,
                 }),
+                rotation_target: facingRight,
               }),
               anchors[1],
             ],
@@ -839,7 +843,7 @@ test("Open Edge body pixels fit bumper dimensions and only selection ink pulses 
             cornerViewport.y += 180 - center.y;
             const rotation = createRotationTarget({
               t_ratio: 0.5,
-              rotation_radians: heading,
+              rotation_radians: heading + Math.PI,
             });
             const cornerPath = createPathModel({
               path_elements:
@@ -1035,7 +1039,7 @@ test("protrusion attachment corners have continuous bumper ink at high zoom @web
                 show_on_event_keys: [],
                 hide_on_event_keys: [],
               };
-              const position = { x_meters: 6, y_meters: 4 };
+              const position = { x_meters: 3, y_meters: 0.5 };
               const viewport = {
                 ...createFieldViewport(stageSize, 24, field.geometry),
                 scale,
@@ -1053,7 +1057,7 @@ test("protrusion attachment corners have continuous bumper ink at high zoom @web
                     createWaypoint({
                       translation_target: createTranslationTarget(position),
                       rotation_target: createRotationTarget({
-                        rotation_radians: heading,
+                        rotation_radians: heading + Math.PI,
                       }),
                     }),
                   ],
@@ -1068,8 +1072,8 @@ test("protrusion attachment corners have continuous bumper ink at high zoom @web
                       [
                         0,
                         {
-                          x_meters: position.x_meters + 0.37 / scale,
-                          y_meters: position.y_meters - 0.61 / scale,
+                          x_meters: position.x_meters - 0.37 / scale,
+                          y_meters: position.y_meters + 0.61 / scale,
                         },
                       ],
                     ])

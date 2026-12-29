@@ -1,3 +1,4 @@
+import { headingFromDegrees } from "../../core/model/heading";
 import { getPathElementLinkedTargetId } from "../../core/linkedTargets";
 import {
   createPathModel,
@@ -105,8 +106,7 @@ function changedSharedScorePose() {
       target.x_meters - scorePose.x_meters,
       target.y_meters - scorePose.y_meters,
     ) > 0.05;
-  const turned =
-    Math.abs(Math.atan2(Math.sin(heading), Math.cos(heading))) > 0.05;
+  const turned = Math.cos(heading) > -Math.cos(0.05);
   return (
     moved &&
     turned &&
@@ -476,11 +476,18 @@ const definitions: SupplementalTour[] = [
     practicePath: () =>
       createPathModel({
         preview: {
-          start_pose: { x_meters: 3, y_meters: 3, rotation_radians: 0 },
+          start_pose: {
+            x_meters: 6,
+            y_meters: 1.5,
+            rotation_radians: headingFromDegrees(180),
+          },
         },
         path_elements: [
-          createRotationTarget({ rotation_radians: Math.PI / 2, t_ratio: 0.5 }),
-          createTranslationTarget({ x_meters: 7, y_meters: 4 }),
+          createRotationTarget({
+            rotation_radians: headingFromDegrees(-90),
+            t_ratio: 0.5,
+          }),
+          createTranslationTarget({ x_meters: 2, y_meters: 0.5 }),
         ],
       }),
     steps: [
@@ -507,7 +514,7 @@ const definitions: SupplementalTour[] = [
           const pose = pathById(projectStore.getState().activePathId ?? "")
             ?.path.preview?.start_pose;
           return feedback(
-            !!pose && Math.hypot(pose.x_meters - 3, pose.y_meters - 3) > 0.05,
+            !!pose && Math.hypot(pose.x_meters - 6, pose.y_meters - 1.5) > 0.05,
             "Drag the grey preview start to another position.",
             "The preview now starts at that position.",
           );
@@ -546,16 +553,16 @@ const definitions: SupplementalTour[] = [
       createPathModel({
         path_elements: [
           createTranslationTarget({
-            x_meters: 2,
-            y_meters: 2,
+            x_meters: 7,
+            y_meters: 2.5,
             intermediate_handoff_radius_meters: 0.45,
           }),
           createTranslationTarget({
-            x_meters: 5,
-            y_meters: 2,
+            x_meters: 4,
+            y_meters: 2.5,
             intermediate_handoff_radius_meters: 0.45,
           }),
-          createTranslationTarget({ x_meters: 5, y_meters: 5 }),
+          createTranslationTarget({ x_meters: 4, y_meters: -0.5 }),
         ],
       }),
     steps: [

@@ -97,15 +97,17 @@ test("progress gates keep six dashes across zoom, selection and distance edits @
     buffer: Buffer.from(
       JSON.stringify({
         handoff_mode: "progress",
-        path_elements: [
-          anchor(3, 3.5),
-          anchor(6, 3.5),
-          anchor(8, 5.5),
-          { type: "event_trigger", lib_key: "intake", t_ratio: 0.5 },
-          anchor(8.8, 5.5),
-          anchor(9.4, 4.8),
-          anchor(12, 4.8),
-        ],
+        path_elements: {
+          field_center: [
+            anchor(6, 1),
+            anchor(3, 1),
+            anchor(1, -1),
+            { type: "event_trigger", lib_key: "intake", t_ratio: 0.5 },
+            anchor(0.2, -1),
+            anchor(-0.4, -0.3),
+            anchor(-3, -0.3),
+          ],
+        },
       }),
     ),
   });

@@ -85,7 +85,7 @@ describe("simulatePath", () => {
     expect(anchors[0]).toEqual({ x: 0, y: 0, pathIndex: -1 });
     expectPose(
       result.poses_by_time.get(result.total_time_s),
-      [2.5, -1.25, 0],
+      [2.5, -1.25, 3.14159],
       9,
     );
     expect(path.path_elements).toHaveLength(1);

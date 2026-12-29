@@ -46,13 +46,13 @@ describe("lesson outcome checks", () => {
     const path = createMissionPath();
     const endpoint = path.path_elements.at(-1)!;
     expect(checkDelivery(path, practiceConfig()).complete).toBe(true);
-    if (isWaypoint(endpoint)) endpoint.translation_target.x_meters = 13;
+    if (isWaypoint(endpoint)) endpoint.translation_target.x_meters = -4;
     expect(checkDelivery(path, practiceConfig()).complete).toBe(false);
   });
   it("requires the intended event key and position after the heading target", () => {
     const path = createHeadingPath();
     const rotation = createRotationTarget({
-      rotation_radians: Math.PI / 2,
+      rotation_radians: -Math.PI / 2,
       t_ratio: 0.5,
     });
     const event = createEventTrigger({ lib_key: "startIntake", t_ratio: 0.7 });
@@ -82,17 +82,17 @@ describe("lesson outcome checks", () => {
     expect(checkMission(changed, config).complete).toBe(false);
     const wrongPickup = structuredClone(path);
     if (isWaypoint(wrongPickup.path_elements[3]))
-      wrongPickup.path_elements[3].translation_target.y_meters = 7;
+      wrongPickup.path_elements[3].translation_target.y_meters = -2.5;
     expect(checkMission(wrongPickup, config).complete).toBe(false);
   });
   it("accepts another useful bend and checks the actual pickup heading", () => {
     const path = createMissionPath();
-    path.path_elements.splice(4, 0, translation(10.3, 6.5, 0.25));
+    path.path_elements.splice(4, 0, translation(-1.3, -2, 0.25));
     expect(checkMission(path, practiceConfig()).complete).toBe(true);
-    path.path_elements[3] = translation(8, 6, 0.15);
+    path.path_elements[3] = translation(1, -1.5, 0.15);
     expect(checkMission(path, practiceConfig())).toMatchObject({
       complete: false,
-      message: expect.stringContaining("reach Pickup facing 90"),
+      message: expect.stringContaining("reach Pickup facing −90"),
     });
   });
 });

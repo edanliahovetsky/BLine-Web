@@ -6,6 +6,7 @@ import {
   eventMarkerMetrics,
   translationMarkerMetrics,
 } from "../../../src/canvas/elementGeometry";
+import { headingToStageRadians } from "../../../src/canvas/geometry";
 
 describe("Open Edge interaction geometry", () => {
   it("keeps event and translation paint proportional to robot footprints when zooming out", () => {
@@ -27,13 +28,14 @@ describe("Open Edge interaction geometry", () => {
     "covers the full front face at heading %s without stealing the center or back",
     (heading) => {
       const center = { x: 200, y: 300 };
+      const drawn = headingToStageRadians(heading);
       const pointer = (x: number, y: number) => ({
-        x: center.x + x * Math.cos(heading) + y * Math.sin(heading),
-        y: center.y - x * Math.sin(heading) + y * Math.cos(heading),
+        x: center.x - x * Math.cos(heading) - y * Math.sin(heading),
+        y: center.y + x * Math.sin(heading) - y * Math.cos(heading),
       });
       for (const y of [-20, -12, 0, 12, 20]) {
         expect(
-          hitTestRobotFrontFace(center, pointer(40, y), 80, 40, heading),
+          hitTestRobotFrontFace(center, pointer(40, y), 80, 40, drawn),
         ).toBe(true);
       }
       for (const [x, y] of [
@@ -44,13 +46,13 @@ describe("Open Edge interaction geometry", () => {
         [60, 0],
       ]) {
         expect(
-          hitTestRobotFrontFace(center, pointer(x, y), 80, 40, heading),
+          hitTestRobotFrontFace(center, pointer(x, y), 80, 40, drawn),
         ).toBe(false);
       }
-      const front = robotFrontPoint(center, 80, heading);
+      const front = robotFrontPoint(center, 80, drawn);
       expect(front.x).toBeCloseTo(pointer(40, 0).x);
       expect(front.y).toBeCloseTo(pointer(40, 0).y);
-      const insetFront = robotFrontPoint(center, 80, heading, 1.2);
+      const insetFront = robotFrontPoint(center, 80, drawn, 1.2);
       expect(insetFront.x).toBeCloseTo(pointer(38.8, 0).x);
       expect(insetFront.y).toBeCloseTo(pointer(38.8, 0).y);
     },
@@ -58,9 +60,12 @@ describe("Open Edge interaction geometry", () => {
 
   it("keeps the center draggable for tiny footprints", () => {
     const center = { x: 0, y: 0 };
-    expect(hitTestRobotFrontFace(center, center, 4, 4, 0)).toBe(false);
-    expect(hitTestRobotFrontFace(center, { x: 2, y: 0 }, 4, 4, 0)).toBe(true);
-    expect(hitTestRobotFrontFace(center, center, 0, 0, 0)).toBe(false);
+    const right = headingToStageRadians(Math.PI);
+    expect(hitTestRobotFrontFace(center, center, 4, 4, right)).toBe(false);
+    expect(hitTestRobotFrontFace(center, { x: 2, y: 0 }, 4, 4, right)).toBe(
+      true,
+    );
+    expect(hitTestRobotFrontFace(center, center, 0, 0, right)).toBe(false);
   });
 
   it("keeps outlines inside rectangular bounds and leaves the front opening clear", () => {

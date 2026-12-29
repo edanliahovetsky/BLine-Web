@@ -142,8 +142,8 @@ test("switches collected Paths and toggles Path Group canvas overlays", async ({
   await addPathToGroupFromLibrary(page, "Score Autos", "Ghost Copy");
 
   await page.getByTestId("path-element-row-0").click();
-  await page.getByLabel("X (m)").fill("6.8");
-  await page.getByLabel("Y (m)").fill("2.8");
+  await page.getByLabel("X (m)").fill("1.47");
+  await page.getByLabel("Y (m)").fill("1.24");
   await selectToolbarOption(page, "Toolbar path", "Sample Path");
   const navigator = await openPathLibraryDialog(page);
   await navigator
@@ -161,8 +161,8 @@ test("switches collected Paths and toggles Path Group canvas overlays", async ({
 
   const canvas = page.getByTestId("path-stage-canvas");
   const ghostPoint = modelToCanvasPoint(await requiredBox(canvas), {
-    x_meters: 6.8,
-    y_meters: 2.8,
+    x_meters: 1.47,
+    y_meters: 1.24,
   });
   await page.mouse.move(ghostPoint.x, ghostPoint.y);
   await expect(page.getByTestId("path-stage-ghost-label")).toHaveCount(0);
@@ -601,16 +601,16 @@ test("browser autos folder export downloads one zip preserving the autos tree", 
   expect(
     JSON.parse(requiredZipText(entries, "autos/project.json")),
   ).toMatchObject({
-    schema_version: 1,
+    schema_version: 2,
     path_groups: [],
   });
   const exportedPath = JSON.parse(
     requiredZipText(entries, "autos/paths/Sample Path.json"),
-  ) as { path_elements?: unknown[] };
+  ) as { path_elements?: { field_center: unknown[] } };
   expect(exportedPath).toMatchObject({
-    path_elements: expect.any(Array),
+    path_elements: { field_center: expect.any(Array) },
   });
-  expect(exportedPath.path_elements?.length).toBeGreaterThan(0);
+  expect(exportedPath.path_elements?.field_center.length).toBeGreaterThan(0);
 });
 
 test("browser legacy autos folder import re-exports the clean sidecar tree", async ({
@@ -711,6 +711,14 @@ test("browser legacy autos folder import re-exports the clean sidecar tree", asy
       .click();
     const chooser = await chooserPromise;
     await chooser.setFiles(autosDir);
+    const question = page.getByRole("dialog", { name: /Where is X 0, Y 0/ });
+    await question.getByRole("radio", { name: /The blue corner/ }).check();
+    await question
+      .getByRole("combobox", { name: "Field they were drawn on" })
+      .click();
+    await page.getByRole("option", { name: "REBUILT 2026" }).click();
+    await question.getByRole("button", { name: "Convert paths" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
 
     await expect(page.getByTestId("current-path-status")).toContainText(
       "legacy_auto",
@@ -762,6 +770,12 @@ test("browser legacy autos folder import re-exports the clean sidecar tree", asy
     expect(
       JSON.parse(requiredZipText(entries, "autos/paths/legacy_auto.json")),
     ).toMatchObject({
+      path_elements: {
+        field_center: [
+          { x_meters: 7.27, y_meters: 2.035 },
+          { x_meters: 5.27, y_meters: 0.035 },
+        ],
+      },
       constraints: {
         max_velocity_meters_per_sec: [
           {
@@ -790,7 +804,7 @@ test("File export saves the active path and import path round-trips it", async (
   const saved = await savedFile(page, 0);
   expect(saved.suggestedName).toBe("Sample Path.json");
   expect(JSON.parse(saved.text)).toMatchObject({
-    path_elements: expect.any(Array),
+    path_elements: { field_center: expect.any(Array) },
   });
 
   const chooserPromise = page.waitForEvent("filechooser");
