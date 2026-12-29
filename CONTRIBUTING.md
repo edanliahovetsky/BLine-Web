@@ -33,9 +33,11 @@ This needs write access to the repository, and the branch must include the curre
 gh workflow run ci.yml --ref <branch>
 ```
 
-Results appear in the Actions tab, not on the pull request. If your pull request
-comes from a fork, ask a maintainer to push its commit to a branch here and run
-the suite.
+Results appear in the Actions tab, not on the pull request.
+
+If your pull request comes from a fork, ask a maintainer to run the suite. The
+maintainer must first review the whole diff, especially anything under `.github/`,
+and then push that exact commit to a branch here.
 
 Before every release, run the full suite on `dev`. Promote only after it passes,
 and only if the run's commit is the commit you are releasing. Pushing to
