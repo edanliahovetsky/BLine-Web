@@ -183,6 +183,27 @@ describe("path diagnostics", () => {
     expect(lateTurnWarnings(rolling)).toHaveLength(1);
   });
 
+  it("says so when the preview stops before the robot finishes", () => {
+    const creeping = (maxAccelerationMps2: number) =>
+      derivePathDiagnostics(
+        createPathModel({
+          path_elements: [
+            createTranslationTarget({ x_meters: 1, y_meters: 1 }),
+            createTranslationTarget({ x_meters: 3, y_meters: 1 }),
+          ],
+        }),
+        defaultFieldGeometry,
+        [],
+        {
+          default_max_velocity_meters_per_sec: 4,
+          default_max_acceleration_meters_per_sec2: maxAccelerationMps2,
+        },
+      ).map(({ id }) => id);
+
+    expect(creeping(8)).not.toContain("preview-incomplete");
+    expect(creeping(0.2)).toContain("preview-incomplete");
+  });
+
   it("does not warn about preview tracking misses for an achievable rotation", () => {
     const path = createPathModel({
       path_elements: [

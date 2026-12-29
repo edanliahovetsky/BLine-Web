@@ -149,7 +149,14 @@ export function evaluateRotationFeasibility(
         : minimumAngularTime(distance, start, omega, alpha, mustStop);
     const canFinishInPlace =
       stopsAtEnd &&
-      !next &&
+      targets
+        .slice(index + 1)
+        .every(
+          ({ theta_target }) =>
+            Math.abs(
+              shortestAngularDistance(theta_target, target.theta_target),
+            ) <= rotationTargetToleranceRadians,
+        ) &&
       deadline !== null &&
       !coLocated &&
       target.s_m >= endS - numericalEpsilon &&

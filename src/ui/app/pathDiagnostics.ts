@@ -10,12 +10,7 @@ import {
   type FieldGeometry,
 } from "../../core/field/fieldConfig";
 import type { LinkedTarget } from "../../core/model/project";
-import {
-  buildGlobalRotationTargets,
-  buildSegments,
-  simulatePathWithTrace,
-  type SimulationConfig,
-} from "../../core/sim";
+import { simulatePathWithTrace, type SimulationConfig } from "../../core/sim";
 import {
   isAnchorElement,
   isEventTrigger,
@@ -168,43 +163,42 @@ export function derivePathDiagnostics(
     }
   }
   if (!tank && anchorCount > 0) {
-    const { anchors, cumulativeLengths } = buildSegments(path);
-    const rotationTargets = buildGlobalRotationTargets(
-      path,
-      anchors,
-      cumulativeLengths,
-    );
-    if (rotationTargets.length > 0) {
-      try {
-        const result = simulatePathWithTrace(path, config, { dt_s: 0.02 });
-        for (const target of evaluateRotationFeasibility(
-          path,
-          config,
-          result.trace,
-        )) {
-          if (target.passed) continue;
-          const detail =
-            target.reason === "unreached"
-              ? "is never reached by the translation path."
-              : target.reason === "conflicting-targets"
-                ? "conflicts with another rotation at the same location."
-                : target.reason === "angular-transition"
-                  ? "cannot make the angular velocity transition within its limits."
-                  : `needs at least ${target.requiredTimeS.toFixed(2)} s to turn; only ${target.availableTimeS.toFixed(2)} s is available before arrival or handoff.`;
-          diagnostics.push({
-            id: `rotation-feasibility-${target.eventOrdinal}`,
-            severity: "warning",
-            summary: `Rotation ${target.eventOrdinal} ${detail}`,
-            elementIndex: target.elementIndex,
-          });
-        }
-      } catch {
+    try {
+      const result = simulatePathWithTrace(path, config, { dt_s: 0.02 });
+      if (!result.completed)
         diagnostics.push({
-          id: "rotation-evaluation",
+          id: "preview-incomplete",
           severity: "warning",
-          summary: "Rotation targets could not be evaluated by the simulator.",
+          summary:
+            "The preview stops before the robot finishes this path. Check the path geometry and motion limits.",
+        });
+      for (const target of evaluateRotationFeasibility(
+        path,
+        config,
+        result.trace,
+      )) {
+        if (target.passed) continue;
+        const detail =
+          target.reason === "unreached"
+            ? "is never reached by the translation path."
+            : target.reason === "conflicting-targets"
+              ? "conflicts with another rotation at the same location."
+              : target.reason === "angular-transition"
+                ? "cannot make the angular velocity transition within its limits."
+                : `needs at least ${target.requiredTimeS.toFixed(2)} s to turn; only ${target.availableTimeS.toFixed(2)} s is available before arrival or handoff.`;
+        diagnostics.push({
+          id: `rotation-feasibility-${target.eventOrdinal}`,
+          severity: "warning",
+          summary: `Rotation ${target.eventOrdinal} ${detail}`,
+          elementIndex: target.elementIndex,
         });
       }
+    } catch {
+      diagnostics.push({
+        id: "rotation-evaluation",
+        severity: "warning",
+        summary: "Rotation targets could not be evaluated by the simulator.",
+      });
     }
   }
 

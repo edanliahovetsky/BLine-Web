@@ -4,6 +4,7 @@ import { handoffReached, resolveHandoffMode } from "../model/handoffModes";
 import { limitTankVelocity, type TankVelocity } from "./tankRateLimiter";
 import {
   degreesToRadians,
+  motionTimeAllowance,
   shortestAngularDistance,
   wrapAngleRadians,
 } from "./simGeometry";
@@ -357,20 +358,6 @@ export function simulateTankPath(
     trace,
     completed,
   };
-}
-
-// Conservative time allowance for rest-to-rest motion over a distance (or angle).
-// Adding cruising and acceleration times covers both short and speed-limited moves.
-function motionTimeAllowance(
-  distance: number,
-  speed: number,
-  acceleration: number,
-) {
-  if (
-    ![speed, acceleration].every((value) => Number.isFinite(value) && value > 0)
-  )
-    return 0; // Invalid limits are rejected by the simulation loop.
-  return distance / speed + 2 * Math.sqrt(distance / acceleration);
 }
 
 function project(

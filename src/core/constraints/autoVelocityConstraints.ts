@@ -39,6 +39,7 @@ import {
   degreesToRadians,
   limitAcceleration,
   shortestAngularDistance,
+  turnInPlaceTimeAllowance,
   wrapAngleRadians,
 } from "../sim/simGeometry";
 import {
@@ -1596,7 +1597,7 @@ function solveRuntimeValidatedConstraints(
           rotation.reduce(
             (sum, target) =>
               sum +
-              (target.passed
+              (target.passed && target.turnAfterArrivalS === 0
                 ? 0
                 : 1 +
                   (Number.isFinite(target.requiredTimeS)
@@ -1619,16 +1620,8 @@ function solveRuntimeValidatedConstraints(
           evaluation: { ...evaluation, reachedEnd, totalTimeS: timeS, trace },
         };
       });
-      const turnAfterArrivalS = Math.max(
-        ...results.map(
-          (result) => result.rotation.at(-1)?.turnAfterArrivalS ?? 0,
-        ),
-      );
       const objectiveCost = jointSearchObjectiveCost(
-        {
-          ...scoringEvaluation,
-          totalTimeS: scoringEvaluation.totalTimeS + turnAfterArrivalS,
-        },
+        scoringEvaluation,
         candidateSetup.corners,
         candidateSetup.segments,
         caps,
@@ -5205,11 +5198,21 @@ function simulateJointCandidate(
     Math.max(0.1, Math.min(minTransV, usableMaxVelocityMps));
   const estRotTime = Math.PI / minRotOmega;
   const guardTime = Math.max(3, 2 * estTransTime + 1.5 * estRotTime);
+  const finalTurnAllowance = turnInPlaceTimeAllowance(
+    minRotOmega,
+    degreesToRadians(
+      minimumRotationLimitValue(
+        context.maxRotationAccelerationConstraints,
+        context.baseMaxAlphaRadps2 / (Math.PI / 180),
+      ),
+    ),
+  );
   const epsPos = 1e-3;
   const epsAng = degreesToRadians(0.5);
   const tracksRotation = context.rotationKeyframes.length > 0;
+  let arrived = false;
 
-  while (tS <= guardTime) {
+  while (tS <= guardTime + (arrived ? finalTurnAllowance : 0)) {
     if (segmentIndex >= context.segments.length) {
       break;
     }
@@ -5413,7 +5416,8 @@ function simulateJointCandidate(
     workspace.segmentIndices[sampleCount] = segmentIndex;
     sampleCount += 1;
 
-    if (snappedPosition && snappedRotation) {
+    arrived = snappedPosition;
+    if (arrived && snappedRotation) {
       break;
     }
 
@@ -6115,8 +6119,9 @@ function evaluateVelocityCapsWithGenericSimulation(
     result.global_s_by_time.get(result.times_sorted.at(-1) ?? 0) ?? 0;
   const totalLength = segments.at(-1)?.endS ?? 0;
   const reachedEnd =
-    result.completed ??
-    (totalLength <= minPositive || finalGlobalS >= totalLength - 0.02);
+    simulationContext.config.gui?.robot?.drive_type === "tank"
+      ? result.completed === true
+      : totalLength <= minPositive || finalGlobalS >= totalLength - 0.02;
   const handoffs = corners.map((corner) =>
     evaluateHandoff(corner, segments, result.trace),
   );
