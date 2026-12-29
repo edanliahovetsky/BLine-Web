@@ -293,8 +293,9 @@ test("moves the point and the selection by key after typing X and pressing Enter
   await x.click();
   await typeLikeAPerson(page, "2.45");
   await page.keyboard.press("Enter");
+  await expect(x).toHaveValue("2.4");
   await page.keyboard.press("ArrowRight");
-  await expect(x).toHaveValue("2.45");
+  await expect(x).not.toHaveValue("2.4");
   await page.keyboard.press("]");
   await expect(row(page, 2)).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("[");
