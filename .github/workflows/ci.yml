@@ -32,7 +32,7 @@ jobs:
         with:
           repository: edanliahovetsky/BLine-Lib
           # Tested 2027 API/format partner for this editor development line.
-          ref: 90e242858a93d0d4475916e9e2906ce7218a5198
+          ref: 6ff1bec4857d719855ebd2b098739efe3e20e128
           path: .ci/BLine-Lib
 
       - name: Setup Node
