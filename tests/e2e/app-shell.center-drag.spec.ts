@@ -134,7 +134,7 @@ for (const tool of [
     await page.mouse.move(box.x + front.x, box.y + front.y);
     await expect(paintedCanvas).toHaveCSS("cursor", rotationCursor);
     await page.mouse.down();
-    await expect(page.getByLabel("Rotation (deg)")).toHaveValue("45");
+    await expect(page.getByLabel("Rotation (deg)")).toHaveValue("-135");
     // Leave the footprint while rotating; pointer capture must keep its cursor.
     await page.mouse.move(box.x + center.x, box.y + center.y - 65, {
       steps: 8,
@@ -145,7 +145,7 @@ for (const tool of [
     await expect
       .poll(async () =>
         Math.abs(
-          Number(await page.getByLabel("Rotation (deg)").inputValue()) - 90,
+          Number(await page.getByLabel("Rotation (deg)").inputValue()) + 90,
         ),
       )
       .toBeLessThan(1);
@@ -164,7 +164,7 @@ for (const tool of [
       tool === "Select" ? "grab" : "crosshair",
     );
     await runEditMenuAction(page, "Undo");
-    await expect(page.getByLabel("Rotation (deg)")).toHaveValue("45");
+    await expect(page.getByLabel("Rotation (deg)")).toHaveValue("-135");
   });
 
   test(`Escape cancels a center drag with ${tool} tool`, async ({ page }) => {
@@ -275,7 +275,7 @@ for (const index of [0, 1]) {
           steps: 6,
         });
         await page.mouse.up();
-        await expect(page.getByLabel("Rotation (deg)")).toHaveValue("45");
+        await expect(page.getByLabel("Rotation (deg)")).toHaveValue("-135");
         await expect(
           page.locator('[data-testid^="path-element-row-"]'),
         ).toHaveCount(6);

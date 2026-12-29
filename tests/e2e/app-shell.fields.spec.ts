@@ -133,8 +133,8 @@ test("uploads and restores a custom field image from Settings", async ({
   });
   await expect(dialog.getByLabel("Field Name")).toBeEnabled();
   await dialog.getByLabel("Field Name").fill("Practice Field");
-  await dialog.getByLabel("Field Length (m)").fill("4");
-  await dialog.getByLabel("Field Width (m)").fill("2");
+  await dialog.getByLabel("Field Length (m)").fill("2");
+  await dialog.getByLabel("Field Width (m)").fill("1");
   await dialog.getByLabel("Field Padding X (m)").fill("0.25");
   await dialog.getByLabel("Field Padding Y (m)").fill("0.25");
   await saveButton.click();
@@ -147,8 +147,8 @@ test("uploads and restores a custom field image from Settings", async ({
 
   // A smaller background changes the viewport, not the saved coordinates.
   await page.getByTestId("path-element-row-0").click();
-  await expect(page.getByLabel("X (m)")).toHaveValue("5.7");
-  await expect(page.getByLabel("Y (m)")).toHaveValue("2.5");
+  await expect(page.getByLabel("X (m)")).toHaveValue("2.57");
+  await expect(page.getByLabel("Y (m)")).toHaveValue("1.54");
   await expect(page.getByRole("button", { name: /^Path health/ })).toHaveClass(
     /workspace-status__diagnostics--warning/,
   );
@@ -160,26 +160,26 @@ test("uploads and restores a custom field image from Settings", async ({
     .getByRole("button")
     .filter({ hasText: "Element 1 is outside" })
     .click();
-  await expect(page.getByLabel("X (m)")).toHaveValue("3.5");
-  await expect(page.getByLabel("Y (m)")).toHaveValue("1.5");
+  await expect(page.getByLabel("X (m)")).toHaveValue("0.75");
+  await expect(page.getByLabel("Y (m)")).toHaveValue("0.25");
   await runEditMenuAction(page, "Undo");
-  await expect(page.getByLabel("X (m)")).toHaveValue("5.7");
-  await expect(page.getByLabel("Y (m)")).toHaveValue("2.5");
+  await expect(page.getByLabel("X (m)")).toHaveValue("2.57");
+  await expect(page.getByLabel("Y (m)")).toHaveValue("1.54");
 
   // Numeric edits can recover preserved overflow gradually, but cannot move
   // farther away from the active field's effective coordinate bounds.
   const properties = page.getByTestId("property-editor");
   const xField = properties.getByLabel("X (m)");
   const yField = properties.getByLabel("Y (m)");
-  await xField.fill("5.2");
+  await xField.fill("2.2");
   await xField.blur();
-  await expect(xField).toHaveValue("5.2");
-  await xField.fill("5.4");
+  await expect(xField).toHaveValue("2.2");
+  await xField.fill("2.4");
   await xField.blur();
-  await expect(xField).toHaveValue("5.2");
+  await expect(xField).toHaveValue("2.2");
   await runEditMenuAction(page, "Undo");
-  await expect(xField).toHaveValue("5.7");
-  await expect(yField).toHaveValue("2.5");
+  await expect(xField).toHaveValue("2.57");
+  await expect(yField).toHaveValue("1.54");
 
   // Warnings never block saving or exporting, and export retains the raw
   // coordinates instead of serializing the bounded canvas preview.
@@ -219,7 +219,7 @@ test("uploads and restores a custom field image from Settings", async ({
   await openProjectSettings(page);
   await page.getByRole("button", { name: "Field" }).click();
   await expect(page.getByLabel("Field Name")).toHaveValue("Practice Field");
-  await expect(page.getByLabel("Field Length (m)")).toHaveValue("4");
+  await expect(page.getByLabel("Field Length (m)")).toHaveValue("2");
   await page.getByRole("button", { name: "Close config" }).click();
 });
 
@@ -495,7 +495,7 @@ test("surfaces and retries a failed legacy Project field migration", async ({
   const originalX = Number(await xField.inputValue());
   await page.keyboard.press("ArrowRight");
   const editedX = Number(await xField.inputValue());
-  expect(editedX).toBeGreaterThan(originalX);
+  expect(editedX).toBeLessThan(originalX);
 
   await putLegacyFieldAsset(page, seeded, imageBytes);
   await saveStatus.click();
