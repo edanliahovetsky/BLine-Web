@@ -279,13 +279,13 @@ Manual smoke notes live under `tests/manual/`.
 
 ## Release Model
 
-See [Contributing](CONTRIBUTING.md) for the stable and preview branches.
+See [Contributing](CONTRIBUTING.md) for the branches and pull request checks.
 Previews use the `web-beta` branch; see [Beta releases](docs/beta-releases.md)
 for its build commands and Cloudflare preview configuration. The production
 release process below remains separate.
 
-`main` is the stable 1.x working branch. It should stay green, but it does not
-deploy to Cloudflare and does not create desktop release artifacts.
+`main` holds the latest stable release. It does not deploy to Cloudflare and does
+not create desktop release artifacts.
 
 `web-deploy` is the public release branch. Cloudflare Pages should be configured
 with:

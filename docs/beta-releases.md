@@ -6,7 +6,7 @@ number. The finished release will be `v1.0.0`.
 
 ## Branches and website
 
-- `bline-2027` contains the 2027 editor development.
+- `dev` contains the editor development.
 - `web-beta` holds the specific candidate offered to beta testers.
 - `web-deploy` continues to serve the current public editor.
 
