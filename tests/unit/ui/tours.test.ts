@@ -167,18 +167,18 @@ describe("foundational lesson content", () => {
       isWaypoint(element) ? element.translation_target : element,
     );
     expect(points).toMatchObject([
-      { x_meters: 6, y_meters: 7.6 },
-      { x_meters: 12.3, y_meters: 7.6 },
-      { x_meters: 12.3, y_meters: 4.5 },
-      { x_meters: 12.3, y_meters: 1.4 },
-      { x_meters: 6, y_meters: 1.4 },
+      { x_meters: 3, y_meters: -3.1 },
+      { x_meters: -3.3, y_meters: -3.1 },
+      { x_meters: -3.3, y_meters: 0 },
+      { x_meters: -3.3, y_meters: 3.1 },
+      { x_meters: 3, y_meters: 3.1 },
     ]);
     expect(tuningObstacle.maxY - tuningObstacle.minY).toBeGreaterThan(
       tuningObstacle.maxX - tuningObstacle.minX,
     );
     expect(
       tuningMarkers.find((marker) => marker.label === "Intermediate"),
-    ).toMatchObject({ xMeters: 12.3, yMeters: 4.5 });
+    ).toMatchObject({ xMeters: -3.3, yMeters: 0 });
     expect(path.ranged_constraints).toHaveLength(5);
     expect(
       path.ranged_constraints.every(
@@ -258,7 +258,7 @@ describe("foundational lesson content", () => {
             ? element.rotation_radians
             : null,
       ),
-    ).toEqual([0, Math.PI, 0]);
+    ).toEqual([Math.PI, 0, Math.PI]);
     const trace = simulatePathWithTrace(fast, practiceConfig()).trace;
     expect(
       evaluateRotationFeasibility(fast, practiceConfig(), trace),

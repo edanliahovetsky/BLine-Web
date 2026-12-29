@@ -11,12 +11,13 @@ import {
   createBrowserProjectIoCapabilities,
   createDesktopProjectIoCapabilities,
 } from "./service";
-import type { ProjectIoService } from "./types";
+import type { FieldFrameGate, ProjectIoService } from "./types";
 
 export interface CreateProjectIoServiceOptions {
   storage?: StorageAdapter;
   browser?: BrowserStorageOptions;
   tauri?: TauriStorageOptions;
+  fieldFrameGate?: FieldFrameGate;
 }
 
 export function createProjectIoService(
@@ -30,6 +31,7 @@ export function createProjectIoService(
       desktop
         ? createDesktopProjectIoCapabilities()
         : createBrowserProjectIoCapabilities(),
+      options.fieldFrameGate,
     );
   }
 
@@ -37,12 +39,14 @@ export function createProjectIoService(
     return new StorageProjectIoService(
       new TauriStorage(options.tauri),
       createDesktopProjectIoCapabilities(),
+      options.fieldFrameGate,
     );
   }
 
   return new StorageProjectIoService(
     new BrowserStorage(options.browser),
     createBrowserProjectIoCapabilities(),
+    options.fieldFrameGate,
   );
 }
 

@@ -15,8 +15,11 @@ import {
 import { elementCircleRadiusMeters, fieldAspectRatio } from "./constants";
 import {
   createFieldViewport,
+  headingToStageRadians,
+  headingTowardStagePoint,
   modelToStagePoint,
   stageToModelPoint,
+  toLocalRobotPoint,
   stagePointsDiffer,
   type CanvasSize,
   type FieldViewport,
@@ -870,7 +873,7 @@ function hitTestLinkedTargetRotationHandle(
     pointer,
     size.lengthMeters * viewport.scale,
     size.widthMeters * viewport.scale,
-    target.rotation_radians ?? 0,
+    headingToStageRadians(target.rotation_radians ?? 0),
   )
     ? target
     : null;
@@ -888,7 +891,11 @@ function hitTestLinkedTargetShape(
     return pointDistance(point, pointer) <= radius;
   }
 
-  const local = toLocalRobotPoint(point, pointer, target.rotation_radians ?? 0);
+  const local = toLocalRobotPoint(
+    point,
+    pointer,
+    headingToStageRadians(target.rotation_radians ?? 0),
+  );
   const width = robotSizeMeters.lengthMeters * viewport.scale;
   const height = robotSizeMeters.widthMeters * viewport.scale;
   const padding = Math.max(10, Math.min(width, height) * 0.18);
@@ -910,7 +917,7 @@ function rotationFromStagePoint(
   const target = targets.find((candidate) => candidate.target_id === targetId);
   if (!target || target.kind !== "waypoint") return null;
   const center = modelToStagePoint(target, viewport);
-  const pointerRadians = Math.atan2(center.y - point.y, point.x - center.x);
+  const pointerRadians = headingTowardStagePoint(center, point);
   return normalizeRadians(
     drag
       ? drag.startRadians +
@@ -926,22 +933,6 @@ function stagePointFromEvent(
   return {
     x: event.clientX - rect.left,
     y: event.clientY - rect.top,
-  };
-}
-
-function toLocalRobotPoint(
-  center: StagePoint,
-  point: StagePoint,
-  headingRadians: number | null,
-): StagePoint {
-  const stageRadians = headingRadians === null ? 0 : -headingRadians;
-  const dx = point.x - center.x;
-  const dy = point.y - center.y;
-  const cos = Math.cos(-stageRadians);
-  const sin = Math.sin(-stageRadians);
-  return {
-    x: dx * cos - dy * sin,
-    y: dx * sin + dy * cos,
   };
 }
 

@@ -91,7 +91,9 @@ describe("Project file-set codec", () => {
       {
         relativePath: "paths/Score Left.json",
         text: JSON.stringify({
-          path_elements: [{ type: "translation", x_meters: 2, y_meters: 1 }],
+          path_elements: {
+            field_center: [{ type: "translation", x_meters: 2, y_meters: 1 }],
+          },
         }),
       },
     ];
@@ -532,7 +534,7 @@ describe("Project file-set codec", () => {
       '"y_meters": -1.23457',
     );
     expect(requiredFile(first, "project.json").text).toMatch(
-      /^\{\n  "schema_version": 1,\n  "project_id": "project-deterministic",/,
+      /^\{\n  "schema_version": 2,\n  "project_id": "project-deterministic",/,
     );
   });
 

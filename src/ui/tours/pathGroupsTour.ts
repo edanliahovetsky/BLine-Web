@@ -1,5 +1,6 @@
 import {
   createPathModel,
+  createRotationTarget,
   createTranslationTarget,
   createWaypoint,
 } from "../../core/model/path";
@@ -14,15 +15,15 @@ export function createPathGroupPracticePaths(): ProjectPath[] {
     {
       name: "Approach",
       points: [
-        [5, 2],
-        [9, 6],
+        [4, 2.5],
+        [0, -1.5],
       ],
     },
     {
       name: "Return",
       points: [
-        [9, 6],
-        [14, 2],
+        [0, -1.5],
+        [-5, 2.5],
       ],
     },
   ].map(({ name, points }) => ({
@@ -33,6 +34,7 @@ export function createPathGroupPracticePaths(): ProjectPath[] {
       path_elements: points.map(([x_meters, y_meters]) =>
         createWaypoint({
           translation_target: createTranslationTarget({ x_meters, y_meters }),
+          rotation_target: createRotationTarget({ rotation_radians: Math.PI }),
         }),
       ),
     }),

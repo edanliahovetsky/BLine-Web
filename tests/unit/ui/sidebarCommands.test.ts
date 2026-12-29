@@ -108,12 +108,7 @@ describe("sidebar commands", () => {
       const current = () => store.getState().project!.paths[0].path;
       for (const type of ["waypoint", "translation"] as const) {
         const before = structuredClone(current());
-        const converted = createConvertedElement(
-          before,
-          project.config,
-          1,
-          type,
-        )!;
+        const converted = createConvertedElement(before, 1, type)!;
         expect(
           store.getState().applyPathStructureEdit({
             kind: "convert",
@@ -378,7 +373,7 @@ describe("sidebar commands", () => {
 
   it("seeds only the second anchor from the ghost pose without mutating it", () => {
     const project = exampleProject();
-    const ghost = { x_meters: 2.3, y_meters: 4.1, rotation_radians: 0.73 };
+    const ghost = { x_meters: 2.3, y_meters: 1.1, rotation_radians: 0.73 };
     const path = createPathModel({
       path_elements: [createWaypoint()],
       preview: { start_pose: ghost },
@@ -413,8 +408,8 @@ describe("sidebar commands", () => {
           1,
         );
         expect(third).toMatchObject({
-          x_meters: ghost.x_meters + 0.75,
-          y_meters: ghost.y_meters + 0.35,
+          x_meters: ghost.x_meters - 0.75,
+          y_meters: ghost.y_meters - 0.35,
         });
       }
     }
@@ -437,8 +432,8 @@ describe("sidebar commands", () => {
       path: createPathModel({
         path_elements: [
           createTranslationTarget({
-            x_meters: defaultFieldGeometry.length_meters,
-            y_meters: defaultFieldGeometry.width_meters,
+            x_meters: -defaultFieldGeometry.length_meters,
+            y_meters: -defaultFieldGeometry.width_meters,
           }),
         ],
       }),
@@ -453,14 +448,8 @@ describe("sidebar commands", () => {
 
     expect(isTranslationTarget(translation)).toBe(true);
     if (isTranslationTarget(translation)) {
-      expect(translation.x_meters).toBe(
-        defaultFieldGeometry.length_meters -
-          defaultFieldGeometry.coordinate_offset_meters * 2,
-      );
-      expect(translation.y_meters).toBe(
-        defaultFieldGeometry.width_meters -
-          defaultFieldGeometry.coordinate_offset_meters * 2,
-      );
+      expect(translation.x_meters).toBeCloseTo(-8.27, 9);
+      expect(translation.y_meters).toBeCloseTo(-4.035, 9);
     }
   });
 
@@ -492,9 +481,7 @@ describe("sidebar commands", () => {
       "rotation",
       "event_trigger",
     ]);
-    expect(
-      createConvertedElement(project.path, project.config, 2, "rotation"),
-    ).toBeNull();
+    expect(createConvertedElement(project.path, 2, "rotation")).toBeNull();
   });
 
   it("remaps ranged constraints when path structure changes", () => {
@@ -614,12 +601,7 @@ describe("sidebar commands", () => {
         ],
       }),
     });
-    const converted = createConvertedElement(
-      project.path,
-      project.config,
-      1,
-      "event_trigger",
-    );
+    const converted = createConvertedElement(project.path, 1, "event_trigger");
 
     expect(converted).not.toBeNull();
     if (!converted) {

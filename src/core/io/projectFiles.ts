@@ -30,7 +30,7 @@ import type {
 import { deserializePath, serializePath } from "./projectSerde";
 import { applyPathEditorMetadata } from "./workspaceSerde";
 
-export const projectFilesSchemaVersion = 1;
+export const projectFilesSchemaVersion = 2;
 
 export interface ProjectTextFile {
   relativePath: string;

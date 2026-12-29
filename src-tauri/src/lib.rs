@@ -18,6 +18,7 @@ pub fn run() {
             storage::storage_read_project_files,
             storage::storage_write_project_files,
             storage::storage_recreate_project_folder,
+            storage::storage_preserve_original_project_files,
             storage::storage_prepare_legacy_project_files,
             storage::storage_delete_legacy_project_files,
             storage::storage_read_user_data,

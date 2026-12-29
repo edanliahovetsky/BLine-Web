@@ -162,7 +162,11 @@ function addEvent(key: string, segment: number, ratio: number): TourStep[] {
 
 const practiceSettingsPath = () =>
   createPathModel({
-    path_elements: [waypoint(3, 2), translation(7, 4), waypoint(11, 4, 90)],
+    path_elements: [
+      waypoint(6, 2.5),
+      translation(2, 0.5),
+      waypoint(-2, 0.5, -90),
+    ],
   });
 function openControl(selector: string, waiting: string) {
   const opened = observedTourCondition(

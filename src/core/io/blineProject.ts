@@ -5,7 +5,7 @@ import type {
   SerializedPathEditorMetadata,
   SerializedPathDocument,
 } from "./projectSchema";
-import type { Project } from "../model/project";
+import { projectSchemaVersion, type Project } from "../model/project";
 import {
   createWorkspaceId,
   normalizePathFileName,
@@ -15,7 +15,7 @@ import { serializePathEditorMetadata } from "./pathEditorMetadata";
 import { serializePath } from "./projectSerde";
 import { deserializeProjectWorkspaceDocument } from "./workspaceSerde";
 
-export const blineProjectArchiveSchemaVersion = 1;
+export const blineProjectArchiveSchemaVersion = 2;
 
 export interface SerializedProjectArchivePath {
   file_name: string;
@@ -37,7 +37,7 @@ export interface SerializedProjectArchive {
   display_name?: string;
   exported_at: string;
   config: ProjectConfigWithoutField;
-  paths: SerializedProjectArchivePath[];
+  paths: { field_center: SerializedProjectArchivePath[] };
   path_groups?: SerializedProjectArchivePathGroup[];
   linked_targets?: LinkedTarget[];
   field_assets?: SerializedProjectArchiveFieldAsset[];
@@ -119,14 +119,16 @@ export function createBLineProjectArchive(
     display_name: project.display_name,
     exported_at: exportedAt,
     config: projectConfigWithoutField(project.config),
-    paths: project.paths.map((path, index) => ({
-      file_name: normalizePathFileName(
-        path.file_name || `path-${index + 1}.json`,
-      ),
-      display_name: path.display_name,
-      path: serializePath(path.path),
-      editor_metadata: serializePathEditorMetadata(path.path),
-    })),
+    paths: {
+      field_center: project.paths.map((path, index) => ({
+        file_name: normalizePathFileName(
+          path.file_name || `path-${index + 1}.json`,
+        ),
+        display_name: path.display_name,
+        path: serializePath(path.path),
+        editor_metadata: serializePathEditorMetadata(path.path),
+      })),
+    },
     path_groups: project.path_groups.map((group) => ({
       group_id: group.group_id,
       display_name: group.display_name,
@@ -186,11 +188,13 @@ export function projectConfigWithoutField(
 export function fieldAssetsFromBLineProjectArchive(
   input: unknown,
 ): SerializedProjectArchiveFieldAsset[] {
-  if (!isBLineProjectArchive(input) || !Array.isArray(input.field_assets)) {
-    return [];
-  }
-
-  return input.field_assets.filter(isSerializedProjectArchiveFieldAsset);
+  const assets =
+    typeof input === "object" && input !== null && "field_assets" in input
+      ? input.field_assets
+      : null;
+  return Array.isArray(assets)
+    ? assets.filter(isSerializedProjectArchiveFieldAsset)
+    : [];
 }
 
 export function deserializeBLineProjectArchive(
@@ -204,10 +208,11 @@ export function deserializeBLineProjectArchive(
     throw new Error("Unsupported BLine project archive schema");
   }
 
+  const paths = input.paths.field_center;
   return openProjectFromLegacyWorkspace(
     deserializeProjectWorkspaceDocument(
       {
-        schema_version: 1,
+        schema_version: projectSchemaVersion,
         project_id:
           typeof input.project_id === "string" && input.project_id.trim()
             ? input.project_id
@@ -217,14 +222,14 @@ export function deserializeBLineProjectArchive(
             ? input.display_name
             : (options.fallbackDisplayName ?? "Imported Project"),
         config: input.config,
-        paths: input.paths.map((entry, index) => ({
+        paths: paths.map((entry, index) => ({
           path_id: entry.file_name || `path-${index + 1}`,
           display_name: entry.display_name,
           file_name: entry.file_name || `path-${index + 1}.json`,
           path: entry.path,
           editor_metadata: entry.editor_metadata,
         })),
-        active_path_id: input.paths[0]?.file_name ?? null,
+        active_path_id: paths[0]?.file_name ?? null,
         path_groups: input.path_groups,
         linked_targets: input.linked_targets,
       },
@@ -243,7 +248,8 @@ export function isBLineProjectArchive(
   const candidate = input as Partial<SerializedProjectArchive>;
   return (
     candidate.bline_project_schema_version ===
-      blineProjectArchiveSchemaVersion && Array.isArray(candidate.paths)
+      blineProjectArchiveSchemaVersion &&
+    Array.isArray(candidate.paths?.field_center)
   );
 }
 

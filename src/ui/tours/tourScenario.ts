@@ -14,18 +14,27 @@ import {
   simulatePathWithTrace,
   type SimulationTraceSample,
 } from "../../core/sim";
-import { getElementPosition } from "../../canvas/geometry";
+import { blankGridFieldGeometry } from "../../core/field/fieldConfig";
+import { getElementPosition, modelToFieldScene } from "../../canvas/geometry";
 import { refreshAutoVelocityConstraints } from "../../core/constraints/autoVelocityApply";
 import type { TourMarker, TourExperiment } from "./tourStore";
 import { traceClearsObstacle, type BumperObstacle } from "./bumperClearance";
 
 export const practiceField = { width: 18, height: 9 };
+export function practicePoint(x_meters: number, y_meters: number) {
+  const scene = modelToFieldScene(
+    { x_meters, y_meters },
+    blankGridFieldGeometry,
+  );
+  return { x: scene.x_meters, y: scene.y_meters };
+}
+
 export const mission = {
-  start: { x_meters: 5, y_meters: 2 },
-  pickup: { x_meters: 8, y_meters: 6 },
-  turn: { x_meters: 12.8, y_meters: 6.3 },
-  delivery: { x_meters: 15, y_meters: 2.5 },
-  structure: { minX: 9.7, maxX: 11.9, minY: 1.8, maxY: 4.2 },
+  start: { x_meters: 4, y_meters: 2.5 },
+  pickup: { x_meters: 1, y_meters: -1.5 },
+  turn: { x_meters: -3.8, y_meters: -1.8 },
+  delivery: { x_meters: -6, y_meters: 2 },
+  structure: { minX: -2.9, maxX: -0.7, minY: 0.3, maxY: 2.7 },
 };
 
 export const missionMarkers: readonly TourMarker[] = [
@@ -33,8 +42,8 @@ export const missionMarkers: readonly TourMarker[] = [
     id: "lesson-start-zone",
     label: "Start",
     kind: "zone",
-    xMeters: 5,
-    yMeters: 2,
+    xMeters: 4,
+    yMeters: 2.5,
     widthMeters: 1.4,
     heightMeters: 1.4,
   },
@@ -42,8 +51,8 @@ export const missionMarkers: readonly TourMarker[] = [
     id: "lesson-game-piece",
     label: "Pickup",
     kind: "game-piece",
-    xMeters: 8,
-    yMeters: 6.4,
+    xMeters: 1,
+    yMeters: -1.9,
     widthMeters: 0.45,
     heightMeters: 0.45,
   },
@@ -51,9 +60,9 @@ export const missionMarkers: readonly TourMarker[] = [
     id: "lesson-pickup-pose",
     label: "Face the pickup",
     kind: "pose",
-    xMeters: 8,
-    yMeters: 6,
-    rotationDegrees: 90,
+    xMeters: 1,
+    yMeters: -1.5,
+    rotationDegrees: -90,
     widthMeters: 0.85,
     heightMeters: 0.85,
   },
@@ -61,8 +70,8 @@ export const missionMarkers: readonly TourMarker[] = [
     id: "lesson-structure",
     label: "Structure",
     kind: "structure",
-    xMeters: 10.8,
-    yMeters: 3,
+    xMeters: -1.8,
+    yMeters: 1.5,
     widthMeters: 2.2,
     heightMeters: 2.4,
   },
@@ -70,8 +79,8 @@ export const missionMarkers: readonly TourMarker[] = [
     id: "lesson-goal-zone",
     label: "Delivery",
     kind: "zone",
-    xMeters: 15,
-    yMeters: 2.5,
+    xMeters: -6,
+    yMeters: 2,
     widthMeters: 1.4,
     heightMeters: 1.4,
   },
@@ -79,9 +88,9 @@ export const missionMarkers: readonly TourMarker[] = [
     id: "lesson-delivery-pose",
     label: "Delivery heading",
     kind: "pose",
-    xMeters: 15,
-    yMeters: 2.5,
-    rotationDegrees: -90,
+    xMeters: -6,
+    yMeters: 2,
+    rotationDegrees: 90,
     widthMeters: 0.85,
     heightMeters: 0.85,
   },
@@ -102,7 +111,7 @@ export function practiceConfig(): ProjectConfig {
   return config;
 }
 
-export function waypoint(x: number, y: number, heading = 0) {
+export function waypoint(x: number, y: number, heading = 180) {
   return createWaypoint({
     translation_target: createTranslationTarget({ x_meters: x, y_meters: y }),
     rotation_target: createRotationTarget({
@@ -124,16 +133,16 @@ export function createBuildPath() {
 }
 export function createShapePath() {
   return createPathModel({
-    path_elements: [waypoint(5, 2), waypoint(15, 2.5, -90)],
+    path_elements: [waypoint(4, 2.5), waypoint(-6, 2, 90)],
   });
 }
 export function createSpeedPath() {
   return createPathModel({
     path_elements: [
-      waypoint(5, 2, 90),
-      translation(8, 6),
-      translation(12.8, 6.3, 0.7),
-      waypoint(15, 2.5, -90),
+      waypoint(4, 2.5, -90),
+      translation(1, -1.5),
+      translation(-3.8, -1.8, 0.7),
+      waypoint(-6, 2, 90),
     ],
   });
 }
@@ -146,9 +155,9 @@ export function createSpeedLessonPath() {
 export function createHandoffPath() {
   return createPathModel({
     path_elements: [
-      waypoint(5, 2),
-      translation(10.8, 6.8, 0.7),
-      waypoint(15, 2.5, -90),
+      waypoint(4, 2.5),
+      translation(-1.8, -2.3, 0.7),
+      waypoint(-6, 2, 90),
     ],
     constraints: {
       ...createPathModel().constraints,
@@ -167,7 +176,7 @@ export function createHandoffPath() {
 }
 export function createHeadingPath() {
   return createPathModel({
-    path_elements: [waypoint(5, 2), translation(8, 6)],
+    path_elements: [waypoint(4, 2.5), translation(1, -1.5)],
   });
 }
 export function createEventsPath() {
@@ -176,7 +185,7 @@ export function createEventsPath() {
     1,
     0,
     createRotationTarget({
-      rotation_radians: Math.PI / 2,
+      rotation_radians: -Math.PI / 2,
       t_ratio: 0.5,
       profiled_rotation: true,
     }),
@@ -193,14 +202,14 @@ export function createEventsPath() {
   return path;
 }
 export function createMissionPath(broken = false): PathModel {
-  const pickup = waypoint(8, 6, 90);
+  const pickup = waypoint(1, -1.5, -90);
   pickup.translation_target.intermediate_handoff_radius_meters = 0.15;
   pickup.translation_target.handoff_radius_source = "manual";
   return createPathModel({
     path_elements: [
-      waypoint(5, 2),
+      waypoint(4, 2.5),
       createRotationTarget({
-        rotation_radians: Math.PI / 2,
+        rotation_radians: -Math.PI / 2,
         t_ratio: 0.65,
         profiled_rotation: true,
       }),
@@ -209,9 +218,9 @@ export function createMissionPath(broken = false): PathModel {
         lib_key: broken ? "" : "startIntake",
       }),
       pickup,
-      translation(12.8, 6.3, 0.25),
+      translation(-3.8, -1.8, 0.25),
       createEventTrigger({ t_ratio: 0.85, lib_key: "prepareDelivery" }),
-      waypoint(15, broken ? -0.25 : 2.5, -90),
+      waypoint(-6, broken ? 4.75 : 2, 90),
     ],
   });
 }
@@ -318,10 +327,8 @@ export function withinField(
     points.length > 0 &&
     points.every(
       (point) =>
-        point.x_meters >= margin &&
-        point.x_meters <= practiceField.width - margin &&
-        point.y_meters >= margin &&
-        point.y_meters <= practiceField.height - margin,
+        Math.abs(point.x_meters) <= practiceField.width / 2 - margin &&
+        Math.abs(point.y_meters) <= practiceField.height / 2 - margin,
     )
   );
 }
@@ -419,7 +426,7 @@ export function demonstrationPaths(kind: TourExperiment): {
     1,
     0,
     createRotationTarget({
-      rotation_radians: Math.PI / 2,
+      rotation_radians: -Math.PI / 2,
       t_ratio: 0.6,
       profiled_rotation: false,
     }),

@@ -12,7 +12,7 @@ function writeJsonValue(value: unknown, depth: number, key?: string): string {
   }
 
   if (typeof value === "number") {
-    return formatJsonNumber(value, shouldFormatNumberAsFloat(key));
+    return formatJsonNumber(value, key);
   }
 
   if (typeof value === "boolean") {
@@ -56,13 +56,17 @@ function writeJsonValue(value: unknown, depth: number, key?: string): string {
   return "null";
 }
 
-function formatJsonNumber(value: number, forceFloat: boolean): string {
+function formatJsonNumber(value: number, key?: string): string {
   if (!Number.isFinite(value)) {
     return "null";
   }
 
-  if (!forceFloat) {
+  if (!shouldFormatNumberAsFloat(key)) {
     return JSON.stringify(value) ?? "null";
+  }
+
+  if (key === "rotation_radians") {
+    return Number.isInteger(value) ? value.toFixed(1) : JSON.stringify(value);
   }
 
   const rounded = roundToBLinePrecision(value);

@@ -32,8 +32,8 @@ export const managementPathIds = {
   curve: "lesson-test-curve",
 };
 
-export const scorePose = { x_meters: 10.8, y_meters: 4.5, heading: 0 };
-export const pickupHandoff = { x_meters: 11, y_meters: 6.3, heading: 0 };
+export const scorePose = { x_meters: -1.8, y_meters: 0, heading: 180 };
+export const pickupHandoff = { x_meters: -2, y_meters: -1.8, heading: 180 };
 export const pickupHandoffId = "lesson-pickup-handoff";
 
 export const organizationMarkers: readonly TourMarker[] = [
@@ -42,7 +42,7 @@ export const organizationMarkers: readonly TourMarker[] = [
     label: "Start",
     kind: "zone",
     xMeters: 4.5,
-    yMeters: 2.5,
+    yMeters: 2,
     widthMeters: 1.3,
     heightMeters: 1.3,
   },
@@ -59,8 +59,8 @@ export const organizationMarkers: readonly TourMarker[] = [
     id: "lesson-pickup-zone",
     label: "Pickup",
     kind: "zone",
-    xMeters: 14.8,
-    yMeters: 6.5,
+    xMeters: -5.8,
+    yMeters: -2,
     widthMeters: 1.3,
     heightMeters: 1.3,
   },
@@ -81,8 +81,8 @@ export const linkingMarkers: readonly TourMarker[] = [
     id: "lesson-chain-score",
     label: "Score",
     kind: "zone",
-    xMeters: 15,
-    yMeters: 3.5,
+    xMeters: -6,
+    yMeters: 1,
     widthMeters: 1.3,
     heightMeters: 1.3,
   },
@@ -119,18 +119,18 @@ function route(
 function createScoringPaths(): ProjectPath[] {
   return [
     route(supplementalPathIds.stagingScore, "Start to Score", [
-      waypoint(4.5, 2.5),
-      translation(7.5, 3.4, 0.35),
+      waypoint(4.5, 2),
+      translation(1.5, 1.1, 0.35),
       waypoint(scorePose.x_meters, scorePose.y_meters, scorePose.heading),
     ]),
     route(supplementalPathIds.scorePickup, "Score to Pickup", [
       waypoint(scorePose.x_meters, scorePose.y_meters, scorePose.heading),
-      translation(12.8, 5.8, 0.35),
-      waypoint(14.8, 6.5, 180),
+      translation(-3.8, -1.3, 0.35),
+      waypoint(-5.8, -2, 0),
     ]),
     route(supplementalPathIds.pickupScore, "Pickup to Score", [
-      waypoint(14.8, 6.5, 180),
-      translation(13.4, 4.6, 0.3),
+      waypoint(-5.8, -2, 0),
+      translation(-4.4, -0.1, 0.3),
       waypoint(scorePose.x_meters, scorePose.y_meters, scorePose.heading),
     ]),
   ];
@@ -138,13 +138,13 @@ function createScoringPaths(): ProjectPath[] {
 
 export function createManagementTargets(): LinkedTarget[] {
   const targets: [string, string, number, number, number][] = [
-    ["top-score", "Top Score", 6.4, 6.3, 0],
-    ["top-pickup", "Top Pickup", 12, 7.2, 180],
-    ["bottom-score", "Bottom Score", 6.4, 2.7, 0],
-    ["bottom-pickup", "Bottom Pickup", 12, 1.8, 180],
-    ["test-straight", "Straight End", 8, 4.5, 0],
-    ["test-turn", "Turn End", 7, 6.5, 90],
-    ["test-curve", "Curve End", 13, 4.5, 0],
+    ["top-score", "Top Score", 2.6, -1.8, 180],
+    ["top-pickup", "Top Pickup", -3, -2.7, 0],
+    ["bottom-score", "Bottom Score", 2.6, 1.8, 180],
+    ["bottom-pickup", "Bottom Pickup", -3, 2.7, 0],
+    ["test-straight", "Straight End", 1, 0, 180],
+    ["test-turn", "Turn End", 2, -2, -90],
+    ["test-curve", "Curve End", -4, 0, 180],
   ];
   return targets.map(([id, name, x, y, heading]) => ({
     target_id: `lesson-${id}`,
@@ -174,48 +174,48 @@ export function createManagementPaths(): ProjectPath[] {
   const ids = managementPathIds;
   return [
     route(ids.topStartScore, "Top - Start to Score", [
-      waypoint(3, 7.2),
-      translation(4.8, 7.2, 0.3),
+      waypoint(6, -2.7),
+      translation(4.2, -2.7, 0.3),
       linked("top-score"),
     ]),
     route(ids.topScorePickup, "Top - Score to Pickup", [
       linked("top-score"),
-      translation(8.5, 7.2, 0.3),
+      translation(0.5, -2.7, 0.3),
       linked("top-pickup"),
     ]),
     route(ids.topPickupScore, "Top - Pickup to Score", [
       linked("top-pickup"),
-      translation(9, 5.6, 0.3),
+      translation(0, -1.1, 0.3),
       linked("top-score"),
     ]),
     route(ids.bottomStartScore, "Bottom - Start to Score", [
-      waypoint(3, 1.8),
-      translation(4.8, 1.8, 0.3),
+      waypoint(6, 2.7),
+      translation(4.2, 2.7, 0.3),
       linked("bottom-score"),
     ]),
     route(ids.bottomScorePickup, "Bottom - Score to Pickup", [
       linked("bottom-score"),
-      translation(8.5, 1.8, 0.3),
+      translation(0.5, 2.7, 0.3),
       linked("bottom-pickup"),
     ]),
     route(ids.bottomPickupScore, "Bottom - Pickup to Score", [
       linked("bottom-pickup"),
-      translation(9, 3.4, 0.3),
+      translation(0, 1.1, 0.3),
       linked("bottom-score"),
     ]),
     route(ids.straight, "Straight Line Test", [
-      waypoint(3, 4.5),
-      translation(5.5, 4.5, 0.3),
+      waypoint(6, 0),
+      translation(3.5, 0, 0.3),
       linked("test-straight"),
     ]),
     route(ids.turn, "Turn Test", [
-      waypoint(3, 3),
-      translation(7, 3, 0.5),
+      waypoint(6, 1.5),
+      translation(2, 1.5, 0.5),
       linked("test-turn"),
     ]),
     route(ids.curve, "Curve Test", [
-      waypoint(8, 4.5),
-      translation(10.5, 6, 0.7),
+      waypoint(1, 0),
+      translation(-1.5, -1.5, 0.7),
       linked("test-curve"),
     ]),
   ];
@@ -282,7 +282,7 @@ export function createPathLinkingTargets(): LinkedTarget[] {
       kind: "waypoint",
       x_meters: pickupHandoff.x_meters,
       y_meters: pickupHandoff.y_meters,
-      rotation_radians: 0,
+      rotation_radians: Math.PI,
       locked: false,
     },
   ];
@@ -300,14 +300,14 @@ export function createPathLinkingPaths(): ProjectPath[] {
     );
   return [
     route(supplementalPathIds.stagingPickup, "Start to Pickup", [
-      waypoint(4.5, 2.5),
-      translation(8, 6.3, 0.3),
+      waypoint(4.5, 2),
+      translation(1, -1.8, 0.3),
       shared(),
     ]),
     route(supplementalPathIds.pickupExit, "Pickup to Score", [
       shared(),
-      translation(13, 6.3, 0.3),
-      waypoint(15, 3.5, -90),
+      translation(-4, -1.8, 0.3),
+      waypoint(-6, 1, 90),
     ]),
   ];
 }

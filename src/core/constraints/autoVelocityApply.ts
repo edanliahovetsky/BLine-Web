@@ -294,6 +294,31 @@ export function autoVelocityStatusForPath(
   };
 }
 
+export function renewAutoVelocitySignatures(
+  path: PathModel,
+  sourcePath: PathModel,
+  config: SimulationConfig,
+): PathModel {
+  const options = autoVelocityOptions(autoVelocitySettings(config));
+  const previous = autoVelocityInputSignature(sourcePath, config, options);
+  const current = autoVelocityInputSignature(path, config, options);
+  if (!previous || !current) return path;
+  return {
+    ...path,
+    ranged_constraints: path.ranged_constraints.map((constraint) =>
+      constraint.auto_velocity?.input_signature === previous
+        ? {
+            ...constraint,
+            auto_velocity: {
+              ...constraint.auto_velocity,
+              input_signature: current,
+            },
+          }
+        : constraint,
+    ),
+  };
+}
+
 export function autoVelocityConstraintIsStale(
   constraint: RangedConstraint,
   status: AutoVelocityStatus | null | undefined,

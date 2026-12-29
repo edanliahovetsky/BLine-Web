@@ -49,6 +49,7 @@ import type {
   ProjectIoWorkspace,
   ProjectIoWriteOutcome,
   ProjectIoService,
+  RecoveredProject,
   ProjectImportOptions,
   ProjectImportResult,
 } from "../../../src/platform/projectIo";
@@ -1926,6 +1927,9 @@ describe("autosave coordinator", () => {
           async createWorkspace() {
             throw new Error("Unexpected recovery copy");
           },
+          async convertRecoveredProject(recovered) {
+            return recovered;
+          },
         },
         journal,
       ),
@@ -2628,6 +2632,14 @@ class RecordingIo implements ProjectIoService {
 
   async initialize(): Promise<ProjectIoWorkspace | null> {
     return this.ioWorkspace();
+  }
+
+  async exportOriginalProject() {
+    return null;
+  }
+
+  async convertRecoveredProject(recovered: RecoveredProject) {
+    return recovered;
   }
 
   async peekWorkspace(): Promise<Project | null> {

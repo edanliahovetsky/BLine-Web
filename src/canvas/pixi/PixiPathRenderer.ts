@@ -10,9 +10,10 @@ import type {
   LinkedTargetKind,
   ProjectConfig,
 } from "../../core/io/projectSchema";
-import type {
-  FieldImageKind,
-  ResolvedFieldDefinition,
+import {
+  awayFromBlueRadians,
+  type FieldImageKind,
+  type ResolvedFieldDefinition,
 } from "../../core/field/fieldConfig";
 import type { CurveAuthoringPreview } from "../curveAuthoring";
 import { fieldImageUrl } from "../../platform/fieldImageUrl";
@@ -45,7 +46,9 @@ import {
   getRenderableElementPositions,
   fieldImageStageRect,
   isStagePointWithinCanvas,
+  headingToStageRadians,
   modelToStagePoint,
+  type StageRadians,
   type CanvasSize,
   type FieldViewport,
   type PositionOverrides,
@@ -385,41 +388,42 @@ export class PixiPathRenderer {
       .fill({ color: 0x10161d });
 
     const minorStepMeters = 0.5;
-    const majorEvery = 1;
-    const epsilon = 0.0001;
+    const linePositions = (spanMeters: number) => {
+      const count = Math.ceil(spanMeters / 2 / minorStepMeters) - 1;
+      return Array.from({ length: Math.max(0, count) * 2 + 1 }, (_, index) => ({
+        meters: (index - Math.max(0, count)) * minorStepMeters,
+        whole: (index - Math.max(0, count)) % 2 === 0,
+      }));
+    };
+    const strokeFor = (whole: boolean) => ({
+      color: whole ? 0x8ea0b2 : 0x344453,
+      width: whole ? 1.5 : 0.75,
+      alpha: whole ? 0.7 : 0.58,
+    });
 
-    for (let index = 1; ; index += 1) {
-      const xMeters = index * minorStepMeters;
-      if (xMeters >= viewport.field.length_meters - epsilon) {
-        break;
-      }
-      const x = viewport.x + xMeters * viewport.scale;
-      const major = isWholeMultiple(xMeters, majorEvery, epsilon);
+    for (const { meters, whole } of linePositions(
+      viewport.field.length_meters,
+    )) {
+      const { x } = modelToStagePoint(
+        { x_meters: meters, y_meters: 0 },
+        viewport,
+      );
       graphics
         .moveTo(x, viewport.y)
         .lineTo(x, viewport.y + viewport.height)
-        .stroke({
-          color: major ? 0x8ea0b2 : 0x344453,
-          width: major ? 1.5 : 0.75,
-          alpha: major ? 0.7 : 0.58,
-        });
+        .stroke(strokeFor(whole));
     }
-
-    for (let index = 1; ; index += 1) {
-      const yMeters = index * minorStepMeters;
-      if (yMeters >= viewport.field.width_meters - epsilon) {
-        break;
-      }
-      const y = viewport.y + yMeters * viewport.scale;
-      const major = isWholeMultiple(yMeters, majorEvery, epsilon);
+    for (const { meters, whole } of linePositions(
+      viewport.field.width_meters,
+    )) {
+      const { y } = modelToStagePoint(
+        { x_meters: 0, y_meters: meters },
+        viewport,
+      );
       graphics
         .moveTo(viewport.x, y)
         .lineTo(viewport.x + viewport.width, y)
-        .stroke({
-          color: major ? 0x8ea0b2 : 0x344453,
-          width: major ? 1.5 : 0.75,
-          alpha: major ? 0.7 : 0.58,
-        });
+        .stroke(strokeFor(whole));
     }
 
     graphics
@@ -806,12 +810,14 @@ export class PixiPathRenderer {
           robotFrontPoint(
             point,
             robotSize.lengthMeters * input.viewport.scale,
-            getElementHeadingRadians(
-              elements,
-              index,
-              input.rotationPreview,
-              input.positionPreview,
-            ) ?? 0,
+            headingToStageRadians(
+              getElementHeadingRadians(
+                elements,
+                index,
+                input.rotationPreview,
+                input.positionPreview,
+              ) ?? awayFromBlueRadians,
+            ),
             frontOutlineInset(
               robotSize,
               input.viewport.scale,
@@ -863,7 +869,7 @@ export class PixiPathRenderer {
           robotFrontPoint(
             point,
             robotSize.lengthMeters * input.viewport.scale,
-            target.rotation_radians ?? 0,
+            headingToStageRadians(target.rotation_radians ?? 0),
             frontOutlineInset(
               robotSize,
               input.viewport.scale,
@@ -884,7 +890,7 @@ export class PixiPathRenderer {
         rotationHovered:
           input.hoveredLinkedTargetRotationId === target.target_id,
         headingRadians:
-          target.kind === "waypoint" ? (target.rotation_radians ?? 0) : 0,
+          target.kind === "waypoint" ? (target.rotation_radians ?? 0) : null,
         handoffRadiusMeters: null,
         handoffRadiusState: null,
         robotSizeMeters: robotSize,
@@ -967,7 +973,11 @@ export class PixiPathRenderer {
       graphics,
       lengthPx,
       widthPx,
-      { x: robotPoint.x, y: robotPoint.y, rotation: -pose[2] },
+      {
+        x: robotPoint.x,
+        y: robotPoint.y,
+        rotation: headingToStageRadians(pose[2]),
+      },
       input.simulationEventPulse,
       protrusionVisible,
       (protrusions?.distance_meters ?? 0) * input.viewport.scale,
@@ -1033,7 +1043,7 @@ interface DrawNodeInput {
 interface LocalTransform {
   x: number;
   y: number;
-  rotation: number;
+  rotation: StageRadians;
 }
 
 function drawHandoffRadiusRing(
@@ -2040,16 +2050,12 @@ function protrusionVisibleAtOrBefore(
     : (result.protrusion_visible_by_time.get(selectedTime) ?? null);
 }
 
-function toStageRadians(radians: number | null): number {
-  return radians === null ? 0 : -radians;
+function toStageRadians(radians: number | null): StageRadians {
+  return headingToStageRadians(radians ?? awayFromBlueRadians);
 }
 
 function robotCornerRadius(width: number, height: number): number {
   return Math.max(3, Math.min(width, height) * 0.08);
-}
-
-function isWholeMultiple(value: number, divisor: number, epsilon: number) {
-  return Math.abs(Math.round(value / divisor) * divisor - value) < epsilon;
 }
 
 function getPixiResolution(): number {

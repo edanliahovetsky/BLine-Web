@@ -31,6 +31,7 @@ import type { TranslationTarget } from "../../core/model/path";
 import {
   getElementPosition,
   pathPositionOverrides,
+  screenStepToModel,
 } from "../../canvas/geometry";
 import { formatPointMeters, getElementLabel } from "../../canvas/modelSync";
 import {
@@ -57,6 +58,7 @@ import {
   startAutomaticConstraintSync,
 } from "../../state/automaticConstraints";
 import { autoVelocitySettingsForPath } from "../../core/constraints/autoVelocityApply";
+import { fieldFrameStore } from "../../state/fieldFrameStore";
 import { projectStore } from "../../state/projectStore";
 import { useStoreSelector } from "../../state/react";
 import { selectionStore } from "../../state/selectionStore";
@@ -84,7 +86,14 @@ import {
   ProjectConfigDialog,
   type ConfigSectionId,
 } from "./ProjectConfigDialog";
-import { writeProjectFolder } from "./projectFolderExport";
+import {
+  createProjectFolderZip,
+  writeProjectFolder,
+} from "./projectFolderExport";
+import {
+  FieldFrameNotice,
+  FieldFrameQuestionDialog,
+} from "./FieldFrameDialogs";
 import { CommandPalette, ShortcutHelpDialog } from "./CommandPalette";
 import { useDialogFocusTrap } from "./useDialogFocusTrap";
 import { StartCenter } from "./StartCenter";
@@ -175,6 +184,14 @@ interface TourEditorViewSnapshot {
 }
 
 export function AppShell() {
+  const fieldFrameRequest = useStoreSelector(
+    fieldFrameStore,
+    (state) => state.questions[0]?.request ?? null,
+  );
+  const fieldFrameNotice = useStoreSelector(
+    fieldFrameStore,
+    (state) => state.notices[0] ?? null,
+  );
   const durableProject = useStoreSelector(
     projectStore,
     (state) => state.project,
@@ -492,6 +509,8 @@ export function AppShell() {
         showConfigDialog ||
         importError !== null ||
         saveFailure !== null ||
+        fieldFrameRequest !== null ||
+        fieldFrameNotice !== null ||
         showDeletePathDialog ||
         showDeletePathGroupDialog ||
         showDeleteProjectDialog ||
@@ -521,6 +540,8 @@ export function AppShell() {
     autosaveStatus,
     canvasInteractionActive,
     curveToolSession,
+    fieldFrameNotice,
+    fieldFrameRequest,
     fieldSelectionOverride,
     inspectorOpen,
     inspectorDialogOpen,
@@ -1386,6 +1407,30 @@ export function AppShell() {
     }
   }, [beginToolbarAction, endToolbarAction]);
 
+  const handleDownloadOriginalProject = useCallback(
+    async (storageId: string) => {
+      setOpenTopMenu(null);
+      try {
+        const original = await projectStore
+          .getState()
+          .io?.exportOriginalProject(storageId);
+        if (!original) return;
+        const name = safeDownloadName(storageId);
+        if (original.kind === "folder") {
+          downloadBlob(
+            await createProjectFolderZip(original.folder),
+            `${name}-before-2027.zip`,
+          );
+        } else {
+          downloadBlob(original.blob, `${name}-before-2027.bline-project.json`);
+        }
+      } catch (caughtError) {
+        projectStore.getState().markSaveError(caughtError);
+      }
+    },
+    [],
+  );
+
   const handleExportPath = useCallback(async () => {
     if (!beginToolbarAction("export")) {
       return;
@@ -1852,6 +1897,24 @@ export function AppShell() {
     projectStore,
     (state) => state.currentWorkspaceSummary,
   );
+  const currentStorageId = currentWorkspaceSummary?.id ?? null;
+  const [originalStorageId, setOriginalStorageId] = useState<string | null>(
+    null,
+  );
+  useEffect(() => {
+    let current = true;
+    const lookUp = currentStorageId
+      ? projectIo?.exportOriginalProject(currentStorageId)
+      : null;
+    void Promise.resolve(lookUp)
+      .catch(() => null)
+      .then((original) => {
+        if (current) setOriginalStorageId(original ? currentStorageId : null);
+      });
+    return () => {
+      current = false;
+    };
+  }, [currentStorageId, projectIo, projectSessionId]);
   const activePathGroup =
     editorProject?.path_groups.find(
       (group) => group.group_id === activePathGroupId,
@@ -2229,6 +2292,8 @@ export function AppShell() {
       event.defaultPrevented ||
       importError !== null ||
       saveFailure !== null ||
+      fieldFrameRequest !== null ||
+      fieldFrameNotice !== null ||
       projectTransitionInProgress ||
       hasActiveBlockingSurface({
         openTopMenu,
@@ -2338,15 +2403,21 @@ export function AppShell() {
       event.key === "ArrowRight"
     ) {
       const step = event.shiftKey ? 0.25 : 0.05;
-      const dx =
+      const move = screenStepToModel(
         event.key === "ArrowRight"
           ? step
           : event.key === "ArrowLeft"
             ? -step
-            : 0;
-      const dy =
-        event.key === "ArrowUp" ? step : event.key === "ArrowDown" ? -step : 0;
-      if (nudgeSelectedPathElement(dx, dy, activeField.geometry)) {
+            : 0,
+        event.key === "ArrowUp" ? step : event.key === "ArrowDown" ? -step : 0,
+      );
+      if (
+        nudgeSelectedPathElement(
+          move.x_meters,
+          move.y_meters,
+          activeField.geometry,
+        )
+      ) {
         event.preventDefault();
       }
     }
@@ -2439,6 +2510,9 @@ export function AppShell() {
           importFile: queueFileImport,
           exportProjectFolder: handleExportProjectFolder,
           exportProjectArchive: handleExportProjectArchive,
+          downloadOriginal: originalStorageId
+            ? () => void handleDownloadOriginalProject(originalStorageId)
+            : null,
           exportConfig: handleExportConfig,
           exportPath: handleExportPath,
           openWorkspaceFromMenu: handleOpenWorkspaceFromMenu,
@@ -2650,6 +2724,23 @@ export function AppShell() {
           }}
         />
       )}
+      {fieldFrameRequest ? (
+        <FieldFrameQuestionDialog
+          key={fieldFrameRequest.sourceId}
+          fieldBackgrounds={fieldBackgrounds}
+          request={fieldFrameRequest}
+          onAnswer={(answer) => fieldFrameStore.getState().answer(answer)}
+        />
+      ) : fieldFrameNotice && !projectTransitionInProgress ? (
+        <FieldFrameNotice
+          key={fieldFrameNotice.request.sourceId}
+          conversion={fieldFrameNotice}
+          onClose={() => fieldFrameStore.getState().dismissNotice()}
+          onDownloadOriginal={(storageId) =>
+            void handleDownloadOriginalProject(storageId)
+          }
+        />
+      ) : null}
       {importError !== null ? (
         <ImportErrorDialog
           message={importError}

@@ -1,3 +1,4 @@
+import { awayFromBlueRadians } from "../field/fieldConfig";
 import type { DriveDirection, PathModel } from "./path";
 
 /** Preview preferences are editor metadata, never robot execution instructions. */
@@ -24,7 +25,7 @@ export function previewStartPose(path: { preview?: PathPreview }) {
     path.preview?.start_pose ?? {
       x_meters: 0,
       y_meters: 0,
-      rotation_radians: 0,
+      rotation_radians: awayFromBlueRadians,
     }
   );
 }

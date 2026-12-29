@@ -37,6 +37,7 @@ import type { LinkedTarget, LinkedTargetKind } from "../core/io/projectSchema";
 import type { Project, ProjectConfig } from "../core/model/project";
 import { getDefaultOptionalConfigValue } from "../core/config/projectConfig";
 import {
+  awayFromBlueRadians,
   resolveUserFieldDefinition,
   type ResolvedFieldDefinition,
 } from "../core/field/fieldConfig";
@@ -77,9 +78,14 @@ import {
   getRenderableElementPositions,
   getNeighborAnchorPositions,
   interpolateSegmentPosition,
+  headingToStageRadians,
+  headingTowardStagePoint,
+  modelToFieldScene,
   modelToStagePoint,
+  screenStepToModel,
   projectPointToSegmentRatio,
   stageToModelPoint,
+  toLocalRobotPoint,
   stagePointsDiffer,
   type CanvasSize,
   type FieldViewport,
@@ -565,6 +571,14 @@ export function PathStage({
     () => createFieldViewport(stageSize, 24, activeField.geometry),
     [activeField.geometry, stageSize],
   );
+  const lessonCenter = useMemo(
+    () =>
+      modelToFieldScene(
+        { x_meters: lessonCamera?.x ?? 0, y_meters: lessonCamera?.y ?? 0 },
+        baseViewport.field,
+      ),
+    [baseViewport, lessonCamera],
+  );
   const viewport = useMemo(
     () =>
       lessonCamera
@@ -572,12 +586,10 @@ export function PathStage({
             ...baseViewport,
             x:
               stageSize.width / 2 -
-              lessonCamera.x * baseViewport.scale * lessonCamera.zoom,
+              lessonCenter.x_meters * baseViewport.scale * lessonCamera.zoom,
             y:
               stageSize.height / 2 -
-              (baseViewport.field.width_meters - lessonCamera.y) *
-                baseViewport.scale *
-                lessonCamera.zoom,
+              lessonCenter.y_meters * baseViewport.scale * lessonCamera.zoom,
             width: baseViewport.width * lessonCamera.zoom,
             height: baseViewport.height * lessonCamera.zoom,
             scale: baseViewport.scale * lessonCamera.zoom,
@@ -591,7 +603,7 @@ export function PathStage({
             scale: baseViewport.scale * viewScale,
             field: baseViewport.field,
           },
-    [baseViewport, panOffset, viewScale, lessonCamera, stageSize],
+    [baseViewport, panOffset, viewScale, lessonCamera, lessonCenter, stageSize],
   );
   const positionPreview = useMemo(
     () =>
@@ -627,7 +639,7 @@ export function PathStage({
         { x: stageSize.width / 2, y: stageSize.height / 2 },
         viewport,
       ),
-      rotation_radians: 0,
+      rotation_radians: awayFromBlueRadians,
     });
   }, [activePath, stageSize, viewport, stageMeasured]);
 
@@ -747,9 +759,9 @@ export function PathStage({
       canvasLesson === "handoff-crossing" && handoff
         ? { x: handoff.x, y: handoff.y }
         : canvasLesson === "handoff-approach" && handoff
-          ? { x: handoff.x - 1.4, y: handoff.y - 0.6 }
-          : { x: 10, y: 4.5 };
-    const from = lessonCameraRef.current ?? { zoom: 1, x: 9, y: 4.5 };
+          ? { x: handoff.x + 1.4, y: handoff.y + 0.6 }
+          : { x: -1, y: 0 };
+    const from = lessonCameraRef.current ?? { zoom: 1, x: 0, y: 0 };
     const to = { ...center, zoom: timing.zoom };
     let frame = 0;
     let started: number | null = null;
@@ -1172,24 +1184,20 @@ export function PathStage({
       event.stopPropagation();
       const pose = previewStartPose(activePath.path);
       const step = event.shiftKey ? 0.25 : 0.05;
+      const move = screenStepToModel(
+        event.key === "ArrowRight"
+          ? step
+          : event.key === "ArrowLeft"
+            ? -step
+            : 0,
+        event.key === "ArrowUp" ? step : event.key === "ArrowDown" ? -step : 0,
+      );
       commitPreviewStart({
         ...pose,
         ...clampModelPoint(
           {
-            x_meters:
-              pose.x_meters +
-              (event.key === "ArrowRight"
-                ? step
-                : event.key === "ArrowLeft"
-                  ? -step
-                  : 0),
-            y_meters:
-              pose.y_meters +
-              (event.key === "ArrowUp"
-                ? step
-                : event.key === "ArrowDown"
-                  ? -step
-                  : 0),
+            x_meters: pose.x_meters + move.x_meters,
+            y_meters: pose.y_meters + move.y_meters,
           },
           viewport.field,
         ),
@@ -2294,9 +2302,10 @@ function TourFieldMarkers({
               top: center.y - viewport.y - height / 2,
               width,
               height,
-              transform: marker.rotationDegrees
-                ? `rotate(${-marker.rotationDegrees}deg)`
-                : undefined,
+              transform:
+                marker.rotationDegrees === undefined
+                  ? undefined
+                  : `rotate(${headingToStageRadians((marker.rotationDegrees * Math.PI) / 180)}rad)`,
             }}
           >
             <span>{marker.label}</span>
@@ -2852,7 +2861,7 @@ function hitTestPathHandle(
         pointer,
         size.lengthMeters * viewport.scale,
         size.widthMeters * viewport.scale,
-        heading,
+        headingToStageRadians(heading),
       )
     )
       return { kind: "rotation", index };
@@ -2983,8 +2992,9 @@ function hitTestElementShape(
     }
   }
 
+  const rotation = headingToStageRadians(headingRadians ?? awayFromBlueRadians);
   if (isRotationTarget(element) || isTranslationBearingElement(element)) {
-    const local = toLocalRobotPoint(point, pointer, headingRadians);
+    const local = toLocalRobotPoint(point, pointer, rotation);
     const width = robotSizeMeters.lengthMeters * viewport.scale;
     const height = robotSizeMeters.widthMeters * viewport.scale;
     const padding = Math.max(10, Math.min(width, height) * 0.18);
@@ -2999,7 +3009,7 @@ function hitTestElementShape(
   }
 
   if (isEventTrigger(element)) {
-    const local = toLocalRobotPoint(point, pointer, headingRadians);
+    const local = toLocalRobotPoint(point, pointer, rotation);
     const { halfLength } = eventMarkerMetrics(viewport.scale);
     return Math.abs(local.y) <= 18 && Math.abs(local.x) <= halfLength + 12;
   }
@@ -3131,29 +3141,13 @@ function rotationFromStagePoint(
   );
   if (!position) return null;
   const center = modelToStagePoint(position, viewport);
-  const pointerRadians = Math.atan2(center.y - point.y, point.x - center.x);
+  const pointerRadians = headingTowardStagePoint(center, point);
   return normalizeRadians(
     drag
       ? drag.startRadians +
           angularDelta(drag.startPointerRadians, pointerRadians)
       : pointerRadians,
   );
-}
-
-function toLocalRobotPoint(
-  center: StagePoint,
-  point: StagePoint,
-  headingRadians: number | null,
-): StagePoint {
-  const stageRadians = headingRadians === null ? 0 : -headingRadians;
-  const dx = point.x - center.x;
-  const dy = point.y - center.y;
-  const cos = Math.cos(-stageRadians);
-  const sin = Math.sin(-stageRadians);
-  return {
-    x: dx * cos - dy * sin,
-    y: dx * sin + dy * cos,
-  };
 }
 
 function pointsAlmostEqual(a: PointMeters, b: PointMeters): boolean {

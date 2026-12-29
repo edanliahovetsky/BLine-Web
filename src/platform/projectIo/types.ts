@@ -1,4 +1,8 @@
 import type { ProjectFolderExport } from "../../core/io/projectFolder";
+import type {
+  FieldFrameAnswer,
+  UnstatedFieldFrame,
+} from "../../core/io/fieldFrame";
 import type { CustomFieldImage } from "../../core/field/fieldConfig";
 import type { Project } from "../../core/model/project";
 import type { ProjectFileDamage } from "../../core/io/projectFiles";
@@ -114,6 +118,36 @@ export interface ProjectImportOptions {
   ): Promise<ProjectImportRollback>;
 }
 
+export interface FieldFrameRequest extends UnstatedFieldFrame {
+  sourceId: string;
+  sourceName: string;
+}
+
+export type OriginalProjectLocation =
+  | { kind: "import" }
+  | { kind: "browser"; storageId: string }
+  | { kind: "folder"; directoryPath: string };
+
+export interface FieldFrameConversion {
+  request: FieldFrameRequest;
+  answer: FieldFrameAnswer;
+  original: OriginalProjectLocation;
+}
+
+export interface FieldFrameGate {
+  ask(request: FieldFrameRequest): Promise<FieldFrameAnswer | null>;
+  converted(conversion: FieldFrameConversion): void;
+}
+
+export interface RecoveredProject {
+  project: Project;
+  expectedVersion?: string;
+}
+
+export type OriginalProjectExport =
+  | { kind: "folder"; folder: ProjectFolderExport }
+  | { kind: "archive"; blob: Blob };
+
 export interface DeleteWorkspaceResult {
   workspace: ProjectIoWorkspace | null;
   changedCurrent: boolean;
@@ -193,6 +227,12 @@ export interface ProjectIoService {
     options?: ProjectImportOptions,
   ): Promise<CommittedProjectImportResult>;
   exportProjectArchive(project: Project): Promise<Blob>;
+  exportOriginalProject(
+    storageId: string,
+  ): Promise<OriginalProjectExport | null>;
+  convertRecoveredProject(
+    recovered: RecoveredProject,
+  ): Promise<RecoveredProject | null>;
   readLegacyFieldImageAsset(
     projectId: string,
     field: CustomFieldImage,

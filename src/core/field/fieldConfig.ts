@@ -287,6 +287,8 @@ export function fieldCoordinateOffsetYMeters(field: FieldGeometry): number {
 }
 
 export const minimumFieldCoordinateSpanMeters = 0.01;
+export const awayFromBlueRadians = Math.PI;
+const savedCoordinatePrecisionMeters = 0.00001;
 
 export function fieldCoordinateOffsetMaximumMeters(
   imageDimensionMeters: number,
@@ -334,12 +336,9 @@ export function fieldCoordinateWidthMeters(field: FieldGeometry): number {
 export function fieldCoordinateBounds(
   field: FieldGeometry,
 ): FieldCoordinateBounds {
-  return {
-    minX: 0,
-    maxX: fieldCoordinateLengthMeters(field),
-    minY: 0,
-    maxY: fieldCoordinateWidthMeters(field),
-  };
+  const maxX = fieldCoordinateLengthMeters(field) / 2;
+  const maxY = fieldCoordinateWidthMeters(field) / 2;
+  return { minX: -maxX, maxX, minY: -maxY, maxY };
 }
 
 export function isPointWithinFieldCoordinates(
@@ -350,10 +349,10 @@ export function isPointWithinFieldCoordinates(
   return (
     Number.isFinite(point.x_meters) &&
     Number.isFinite(point.y_meters) &&
-    point.x_meters >= bounds.minX &&
-    point.x_meters <= bounds.maxX &&
-    point.y_meters >= bounds.minY &&
-    point.y_meters <= bounds.maxY
+    point.x_meters >= bounds.minX - savedCoordinatePrecisionMeters &&
+    point.x_meters <= bounds.maxX + savedCoordinatePrecisionMeters &&
+    point.y_meters >= bounds.minY - savedCoordinatePrecisionMeters &&
+    point.y_meters <= bounds.maxY + savedCoordinatePrecisionMeters
   );
 }
 
@@ -375,11 +374,11 @@ export function clampPointToFieldCoordinates<T extends FieldCoordinatePoint>(
  */
 export function coordinateEditBounds(
   currentValue: number,
-  coordinateMaximum: number,
+  coordinateSpan: number,
 ): { min: number; max: number } {
   return {
-    min: Math.min(0, currentValue),
-    max: Math.max(coordinateMaximum, currentValue),
+    min: Math.min(-coordinateSpan / 2, currentValue),
+    max: Math.max(coordinateSpan / 2, currentValue),
   };
 }
 
@@ -389,9 +388,14 @@ export function movePointWithinFieldCoordinates<T extends FieldCoordinatePoint>(
   dyMeters: number,
   field: FieldGeometry,
 ): T {
-  const bounds = fieldCoordinateBounds(field);
-  const xEditBounds = coordinateEditBounds(point.x_meters, bounds.maxX);
-  const yEditBounds = coordinateEditBounds(point.y_meters, bounds.maxY);
+  const xEditBounds = coordinateEditBounds(
+    point.x_meters,
+    fieldCoordinateLengthMeters(field),
+  );
+  const yEditBounds = coordinateEditBounds(
+    point.y_meters,
+    fieldCoordinateWidthMeters(field),
+  );
   return {
     ...point,
     x_meters: clamp(

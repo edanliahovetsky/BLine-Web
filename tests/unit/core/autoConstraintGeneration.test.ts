@@ -17,6 +17,7 @@ import {
   setHandoffRadiusSource,
   type PathModel,
 } from "../../../src/core/model/path";
+import { stated } from "../support/fieldFrameFixtures";
 
 function pathOf(points: Array<[number, number]>): PathModel {
   return createPathModel({
@@ -81,13 +82,15 @@ function sharpCornerPath(): PathModel {
 
 function strippedCompetitionFixture(): PathModel {
   const fixture = deserializePath(
-    JSON.parse(
-      readFileSync(
-        new URL(
-          "../../fixtures/simulation/top_sweep_short_depo.json",
-          import.meta.url,
+    stated(
+      JSON.parse(
+        readFileSync(
+          new URL(
+            "../../fixtures/simulation/top_sweep_short_depo.json",
+            import.meta.url,
+          ),
+          "utf8",
         ),
-        "utf8",
       ),
     ),
   );

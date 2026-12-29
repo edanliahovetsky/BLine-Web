@@ -1,3 +1,16 @@
+import {
+  convertEditorProject,
+  findUnstatedFieldFrame,
+  UnstatedFieldFrameError,
+  toFieldCenter,
+  type FieldDocument,
+  type FieldFrameAnswer,
+} from "../../core/io/fieldFrame";
+import {
+  markOnly,
+  openInFieldCenter,
+  readableDocuments,
+} from "../../core/io/fieldFrameFiles";
 import { projectConfigDefaultLookup } from "../../core/config/projectConfig";
 import {
   defaultProjectFieldConfig,
@@ -13,6 +26,7 @@ import { stringifyBLineJson } from "../../core/io/blineJson";
 import { serializeProjectFiles } from "../../core/io/projectFiles";
 import {
   deserializeBLineProjectFolder,
+  readProjectFolderDocuments,
   serializeBLineProjectFolder,
 } from "../../core/io/projectFolder";
 import type { ProjectFolderExport } from "../../core/io/projectFolder";
@@ -33,6 +47,7 @@ import {
   isDamageAwareStorageAdapter,
   isLegacyProjectMetadataAdapter,
   isCurrentWorkspaceAdapter,
+  isFieldFrameStorageAdapter,
   isProjectFolderAdapter,
   rollbackReversiblePreparation,
   StorageConflictError,
@@ -49,6 +64,10 @@ import {
 } from "./errors";
 import type {
   CommittedProjectImportResult,
+  FieldFrameConversion,
+  FieldFrameGate,
+  OriginalProjectExport,
+  RecoveredProject,
   CreateWorkspaceInput,
   DeleteWorkspaceResult,
   ImportedLegacyFieldBackground,
@@ -67,10 +86,20 @@ import type {
 export class StorageProjectIoService implements ProjectIoService {
   readonly capabilities: ProjectIoCapabilities;
   private readonly storage: StorageAdapter;
+  private readonly fieldFrameGate: FieldFrameGate | null;
+  private readonly convertedVersions = new Map<
+    string,
+    { version: string | undefined; answer: FieldFrameAnswer }
+  >();
 
-  constructor(storage: StorageAdapter, capabilities: ProjectIoCapabilities) {
+  constructor(
+    storage: StorageAdapter,
+    capabilities: ProjectIoCapabilities,
+    fieldFrameGate: FieldFrameGate | null = null,
+  ) {
     this.storage = storage;
     this.capabilities = capabilities;
+    this.fieldFrameGate = fieldFrameGate;
   }
 
   async initialize(): Promise<ProjectIoWorkspace | null> {
@@ -79,7 +108,9 @@ export class StorageProjectIoService implements ProjectIoService {
     if (isProjectFolderAdapter(this.storage)) {
       const summary = await this.storage.getCurrentWorkspace();
       return summary
-        ? this.readWorkspace(summary.id, summary)
+        ? this.openStored(summary.id, summary.displayName, () =>
+            this.readWorkspace(summary.id, summary),
+          )
         : this.openWorkspace();
     }
 
@@ -87,7 +118,13 @@ export class StorageProjectIoService implements ProjectIoService {
       const currentId = await this.storage.getCurrentWorkspaceId();
       if (currentId) {
         try {
-          return await this.readWorkspace(currentId);
+          const current = await this.openStored(
+            currentId,
+            await this.storedName(currentId),
+            () => this.readWorkspace(currentId),
+          );
+          if (!current) await this.storage.setCurrentWorkspaceId(null);
+          return current;
         } catch {
           await this.storage.setCurrentWorkspaceId(null);
         }
@@ -95,7 +132,13 @@ export class StorageProjectIoService implements ProjectIoService {
     }
 
     const [summary] = await this.storage.listWorkspaces();
-    return summary ? this.readWorkspace(summary.id, summary) : null;
+    if (!summary) return null;
+    try {
+      return await this.readWorkspace(summary.id, summary);
+    } catch (error) {
+      if (error instanceof UnstatedFieldFrameError) return null;
+      throw error;
+    }
   }
 
   async peekWorkspace(handle: ProjectIoWorkspaceHandle): Promise<Project> {
@@ -246,22 +289,27 @@ export class StorageProjectIoService implements ProjectIoService {
         : await this.storage.openWorkspace();
       const candidateId = candidate?.id ?? id;
       return candidateId
-        ? this.readAndActivate(candidateId, candidate ?? undefined, previous)
+        ? this.openStored(candidateId, candidate?.displayName, () =>
+            this.readAndActivate(candidateId, candidate ?? undefined, previous),
+          )
         : null;
     }
 
-    if (!id) {
-      const [summary] = await this.storage.listWorkspaces();
-      return summary ? this.readWorkspace(summary.id, summary) : null;
-    }
-
-    return this.readWorkspace(id);
+    const storageId = id ?? (await this.storage.listWorkspaces())[0]?.id;
+    return storageId
+      ? this.openStored(storageId, await this.storedName(storageId), () =>
+          this.readWorkspace(storageId),
+        )
+      : null;
   }
 
   async reloadWorkspace(
     handle: ProjectIoWorkspaceHandle,
-  ): Promise<ProjectIoWorkspace> {
-    return this.readWorkspace(this.storageId(handle));
+  ): Promise<ProjectIoWorkspace | null> {
+    const storageId = this.storageId(handle);
+    return this.openStored(storageId, await this.storedName(storageId), () =>
+      this.readWorkspace(storageId),
+    );
   }
 
   async deleteWorkspace(
@@ -302,13 +350,14 @@ export class StorageProjectIoService implements ProjectIoService {
     }
 
     const [nextSummary] = await this.listWorkspaces();
-    if (nextSummary) {
-      return {
-        workspace: await this.readWorkspace(nextSummary.id, nextSummary),
-        changedCurrent: true,
-      };
-    }
-    return { workspace: null, changedCurrent: true };
+    return {
+      workspace: nextSummary
+        ? await this.openStored(nextSummary.id, nextSummary.displayName, () =>
+            this.readWorkspace(nextSummary.id, nextSummary),
+          )
+        : null,
+      changedCurrent: true,
+    };
   }
 
   async saveWorkspace(
@@ -397,17 +446,28 @@ export class StorageProjectIoService implements ProjectIoService {
       const summary = (await this.listWorkspaces()).find(
         (candidate) => candidate.id === id,
       );
-      return this.readAndActivate(id, summary, previous);
+      return this.openStored(id, summary?.displayName, () =>
+        this.readAndActivate(id, summary, previous),
+      );
     }
 
-    return this.readWorkspace(id);
+    return this.openStored(id, await this.storedName(id), () =>
+      this.readWorkspace(id),
+    );
   }
 
   async importPath(project: Project, file: File): Promise<Project> {
-    const parsed = JSON.parse(await file.text()) as unknown;
+    const source = JSON.parse(await file.text()) as unknown;
+    assertImportedPathInput(
+      isJsonObject(source) ? (source.path ?? source) : source,
+    );
+    const { documents, conversion, answer } = await this.askAboutImport(
+      file.name || "Imported path",
+      [{ name: file.name || "Imported path", content: source }],
+    );
+    const parsed = toFieldCenter(documents, answer)[0]?.content;
     const parsedObject = isJsonObject(parsed) ? parsed : null;
     const pathInput = parsedObject?.path ?? parsed;
-    assertImportedPathInput(pathInput);
     const lookupConfig = deserializeProjectConfig(
       parsedObject?.config ?? project.config,
     );
@@ -432,6 +492,7 @@ export class StorageProjectIoService implements ProjectIoService {
       file_name: fileName,
       path,
     });
+    this.reportConversion(conversion);
     return nextProject;
   }
 
@@ -466,9 +527,28 @@ export class StorageProjectIoService implements ProjectIoService {
     files: readonly File[],
     options: ProjectImportOptions = {},
   ): Promise<CommittedProjectImportResult> {
-    const imported = openProjectFromLegacyWorkspace(
-      await deserializeBLineProjectFolder(files),
-    ).project;
+    const folderFiles = await readProjectFolderDocuments(files);
+    const parsedDocuments = readableDocuments(folderFiles);
+    if (parsedDocuments.length < folderFiles.length) {
+      await deserializeBLineProjectFolder(files);
+    }
+    const { documents, conversion, answer } = await this.askAboutImport(
+      files[0]?.webkitRelativePath.split("/")[0] || "Autos folder",
+      parsedDocuments,
+    );
+    const imported = await openInFieldCenter(
+      documents,
+      answer,
+      async (converted) =>
+        openProjectFromLegacyWorkspace(
+          await deserializeBLineProjectFolder(
+            converted.map(({ name, content }) => ({
+              name,
+              text: async () => JSON.stringify(content),
+            })),
+          ),
+        ).project,
+    );
     const legacyFieldBackgrounds = await importedFieldBackgroundsFromFolder(
       files,
       imported,
@@ -479,13 +559,15 @@ export class StorageProjectIoService implements ProjectIoService {
         : null;
     const portableProject = withoutLegacyProjectFields(imported);
 
-    return this.commitImportedProject(
+    const committed = await this.commitImportedProject(
       workspace,
       portableProject,
       legacySelectedFieldId,
       legacyFieldBackgrounds,
       options,
     );
+    this.reportConversion(conversion);
+    return committed;
   }
 
   async exportProjectFolder(project: Project): Promise<ProjectFolderExport> {
@@ -497,10 +579,22 @@ export class StorageProjectIoService implements ProjectIoService {
     file: File,
     options: ProjectImportOptions = {},
   ): Promise<CommittedProjectImportResult> {
-    const raw = await file.text();
-    const parsed = JSON.parse(raw) as unknown;
-    const imported = await decodeWorkspaceArchive(
-      new Blob([raw], { type: file.type || "application/json" }),
+    const parsed = JSON.parse(await file.text()) as unknown;
+    const { documents, conversion, answer } = await this.askAboutImport(
+      isJsonObject(parsed) && typeof parsed.display_name === "string"
+        ? parsed.display_name
+        : file.name,
+      [{ name: file.name, content: parsed }],
+    );
+    const imported = await openInFieldCenter(
+      documents,
+      answer,
+      async ([converted]) =>
+        decodeWorkspaceArchive(
+          new Blob([JSON.stringify(converted?.content)], {
+            type: "application/json",
+          }),
+        ),
     );
     const legacySelectedFieldId =
       imported.config.gui.field.custom_fields.length > 0
@@ -512,19 +606,155 @@ export class StorageProjectIoService implements ProjectIoService {
     );
     const portableProject = withoutLegacyProjectFields(imported);
 
-    return this.commitImportedProject(
+    const committed = await this.commitImportedProject(
       workspace,
       portableProject,
       legacySelectedFieldId,
       legacyFieldBackgrounds,
       options,
     );
+    this.reportConversion(conversion);
+    return committed;
   }
 
   async exportProjectArchive(project: Project): Promise<Blob> {
     return jsonBlob(
       createBLineProjectArchive(project, new Date().toISOString()),
     );
+  }
+
+  async exportOriginalProject(
+    storageId: string,
+  ): Promise<OriginalProjectExport | null> {
+    if (!isFieldFrameStorageAdapter(this.storage)) return null;
+    const original = await this.storage.readOriginalProject?.(storageId);
+    if (!original) return null;
+    return "files" in original
+      ? {
+          kind: "folder",
+          folder: {
+            folderName: "autos",
+            files: original.files.map(({ relativePath, text }) => ({
+              relativePath,
+              blob: new Blob([text], { type: "application/json" }),
+            })),
+          },
+        }
+      : {
+          kind: "archive",
+          blob: new Blob([original.archiveText], { type: "application/json" }),
+        };
+  }
+
+  async convertRecoveredProject({
+    project,
+    expectedVersion,
+  }: RecoveredProject): Promise<RecoveredProject | null> {
+    const converted = [...this.convertedVersions.values()].find(
+      ({ version }) => version !== undefined && version === expectedVersion,
+    );
+    const unstated = findUnstatedFieldFrame([
+      { name: project.display_name, content: project },
+    ]);
+    const request = {
+      ...(unstated ?? { pathCount: 0, example: null, gridSize: null }),
+      sourceId: `recovered:${project.project_id}`,
+      sourceName: `${project.display_name} (unsaved edits)`,
+    };
+    const answer = !unstated
+      ? markOnly
+      : (converted?.answer ??
+        (await this.fieldFrameGate?.ask(request)) ??
+        null);
+    if (!answer) return null;
+    const currentVersion = converted
+      ? (await this.listWorkspaces()).find(
+          ({ id }) => id === project.project_id,
+        )?.version
+      : expectedVersion;
+    return {
+      project: convertEditorProject(project, answer),
+      expectedVersion: currentVersion,
+    };
+  }
+
+  private async openStored(
+    storageId: string,
+    storedName: string | undefined,
+    open: () => Promise<ProjectIoWorkspace>,
+  ): Promise<ProjectIoWorkspace | null> {
+    try {
+      return await open();
+    } catch (error) {
+      if (
+        !(error instanceof UnstatedFieldFrameError) ||
+        !this.fieldFrameGate ||
+        !isFieldFrameStorageAdapter(this.storage)
+      ) {
+        throw error;
+      }
+      const request = {
+        ...error.unstated,
+        sourceId: storageId,
+        sourceName:
+          storedName ??
+          storageId.split(/[\\/]/).filter(Boolean).at(-1) ??
+          storageId,
+      };
+      const version = (await this.listWorkspaces()).find(
+        ({ id }) => id === storageId,
+      )?.version;
+      const answer = await this.fieldFrameGate.ask(request);
+      if (!answer) return null;
+      const { directoryPath } = await this.storage.convertToFieldCenter(
+        storageId,
+        answer,
+      );
+      this.convertedVersions.set(storageId, { version, answer });
+      const opened = await open();
+      this.fieldFrameGate.converted({
+        request,
+        answer,
+        original: directoryPath
+          ? { kind: "folder", directoryPath }
+          : { kind: "browser", storageId: opened.handle.storageId },
+      });
+      return opened;
+    }
+  }
+
+  private async storedName(storageId: string): Promise<string | undefined> {
+    return (await this.listWorkspaces()).find(({ id }) => id === storageId)
+      ?.displayName;
+  }
+
+  private async askAboutImport(
+    sourceName: string,
+    documents: readonly FieldDocument[],
+  ): Promise<{
+    documents: readonly FieldDocument[];
+    answer: FieldFrameAnswer;
+    conversion: FieldFrameConversion | null;
+  }> {
+    const unstated = findUnstatedFieldFrame(documents);
+    if (!unstated) return { documents, answer: markOnly, conversion: null };
+    if (!this.fieldFrameGate) throw new UnstatedFieldFrameError(unstated);
+    const request = {
+      ...unstated,
+      sourceId: `import:${sourceName}`,
+      sourceName,
+    };
+    const answer = await this.fieldFrameGate.ask(request);
+    if (!answer) throw new ProjectImportCancelledError();
+    return {
+      documents,
+      answer,
+      conversion: { request, answer, original: { kind: "import" } },
+    };
+  }
+
+  private reportConversion(conversion: FieldFrameConversion | null): void {
+    if (conversion) this.fieldFrameGate?.converted(conversion);
   }
 
   async readLegacyFieldImageAsset(
@@ -976,9 +1206,10 @@ function assertImportedPathInput(input: unknown): void {
     : isJsonObject(input)
       ? input.path_elements
       : undefined;
+  const list = isJsonObject(elements) ? Object.values(elements)[0] : elements;
   if (
-    !Array.isArray(elements) ||
-    !elements.every(
+    !Array.isArray(list) ||
+    !list.every(
       (element) =>
         isJsonObject(element) &&
         ["waypoint", "translation", "rotation", "event_trigger"].includes(

@@ -74,7 +74,7 @@ export function checkDelivery(
   return feedback(
     near(anchorPositions(path).at(-1), mission.delivery) &&
       withinField(path, config),
-    `Move End into ${zone === "End" ? "the End zone" : "Delivery"} at X 15, Y 2.5. Keep the bumper inside the field.`,
+    `Move End into ${zone === "End" ? "the End zone" : "Delivery"} at X −6, Y 2. Keep the bumper inside the field.`,
     `End is inside ${zone === "End" ? "its zone" : "Delivery"}.`,
   );
 }
@@ -168,11 +168,11 @@ export function checkMission(
   if (
     !endpoint ||
     !isWaypoint(endpoint) ||
-    Math.abs(endpoint.rotation_target.rotation_radians + Math.PI / 2) > 0.02
+    Math.abs(endpoint.rotation_target.rotation_radians - Math.PI / 2) > 0.02
   )
     return {
       complete: false,
-      message: "Set End’s heading to −90° for Delivery.",
+      message: "Set End’s heading to 90° for Delivery.",
     };
   const delivery = checkDelivery(path, config);
   if (!delivery.complete) return delivery;
@@ -204,19 +204,19 @@ export function checkMission(
       pickup.x_m - mission.pickup.x_meters,
       pickup.y_m - mission.pickup.y_meters,
     ) > 0.35 ||
-    headingError(pickup.theta_rad, Math.PI / 2) > Math.PI / 18
+    headingError(pickup.theta_rad, -Math.PI / 2) > Math.PI / 18
   )
     return {
       complete: false,
       message:
-        "The preview must reach Pickup facing 90°. Adjust its heading, approach speed, or handoff radius to reach that pose.",
+        "The preview must reach Pickup facing −90°. Adjust its heading, approach speed, or handoff radius to reach that pose.",
     };
   const end = trace.at(-1);
   return feedback(
     !!end &&
       near({ x_meters: end.x_m, y_meters: end.y_m }, mission.delivery) &&
-      headingError(end.theta_rad, -Math.PI / 2) < Math.PI / 18,
-    "The preview must finish inside Delivery facing -90°.",
+      headingError(end.theta_rad, Math.PI / 2) < Math.PI / 18,
+    "The preview must finish inside Delivery facing 90°.",
     "Headings, events, and bumper clearance checked.",
   );
 }

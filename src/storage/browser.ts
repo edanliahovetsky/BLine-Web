@@ -1,6 +1,10 @@
 import { deserializeProjectDocument } from "../core/io/projectSerde";
 import { openProjectFromLegacyWorkspace } from "../core/io/legacyWorkspace";
-import { cloneProject, type Project } from "../core/model/project";
+import {
+  cloneProject,
+  projectSchemaVersion,
+  type Project,
+} from "../core/model/project";
 import {
   deserializeProjectWorkspaceDocument,
   projectDocumentToWorkspaceDocument,
@@ -16,6 +20,19 @@ import {
   type ProjectTextFile,
 } from "../core/io/projectFiles";
 import {
+  requireStatedFieldFrame,
+  findUnstatedFieldFrame,
+  toFieldCenter,
+  type FieldDocument,
+  type FieldFrameAnswer,
+} from "../core/io/fieldFrame";
+import {
+  convertTextFiles,
+  markOnly,
+  readableDocuments,
+  withCurrentLimitSignatures,
+} from "../core/io/fieldFrameFiles";
+import {
   ProjectPersistenceDamageError,
   ProjectNotFoundError,
   StorageConflictError,
@@ -28,6 +45,9 @@ import {
   type StoredProjectRecord,
   type LegacyStoredWorkspaceRecord,
   type LegacyProjectMigrationPreparation,
+  type FieldFrameStorageAdapter,
+  type OriginalProjectContent,
+  type OriginalProjectCopy,
   type ReversiblePreparation,
   type WriteResult,
 } from "./adapter";
@@ -61,10 +81,13 @@ export interface StorageLike {
 const defaultKeyPrefix = "bline-web:workspace:";
 const defaultCurrentWorkspaceKey = "bline-web:current-workspace";
 const defaultLegacyProjectKeyPrefix = "bline-web:project:";
+const originalKeyPrefix = "bline-web:original:";
 const defaultFieldAssetDbName = "bline-web-field-assets";
 const fieldAssetStoreName = "field-assets";
 
-export class BrowserStorage implements CurrentWorkspaceAdapter {
+export class BrowserStorage
+  implements CurrentWorkspaceAdapter, FieldFrameStorageAdapter
+{
   private readonly storage: StorageLike;
   private readonly keyPrefix: string;
   private readonly currentWorkspaceKey: string;
@@ -105,6 +128,7 @@ export class BrowserStorage implements CurrentWorkspaceAdapter {
     if (!workspaceId) {
       throw new ProjectNotFoundError("workspace");
     }
+    requireStatedFieldFrame(this.storedDocuments(workspaceId));
 
     const canonicalRecord = this.readRecord(workspaceId);
     const legacySource = canonicalRecord
@@ -414,6 +438,7 @@ export class BrowserStorage implements CurrentWorkspaceAdapter {
     );
     if (sourceStorageId !== project.project_id) {
       this.storage.removeItem(this.storageKey(sourceStorageId));
+      this.moveOriginal(sourceStorageId, project.project_id);
     }
     await this.setCurrentWorkspaceId(project.project_id);
     this.pendingLegacyProjects.delete(project.project_id);
@@ -422,11 +447,48 @@ export class BrowserStorage implements CurrentWorkspaceAdapter {
     return { version, updatedAt };
   }
 
+  async convertToFieldCenter(
+    storageId: string,
+    answer: FieldFrameAnswer,
+  ): Promise<OriginalProjectCopy> {
+    return this.withProjectMutationLock(() => {
+      const key = this.storedRecordKey(storageId);
+      const original = key ? this.storage.getItem(key) : null;
+      if (!key || original === null) throw new ProjectNotFoundError(storageId);
+      if (findUnstatedFieldFrame(this.storedDocuments(storageId))) {
+        const updatedAt = this.now().toISOString();
+        const converted = {
+          ...convertStoredRecord(JSON.parse(original), answer),
+          version: createBrowserVersion(updatedAt),
+          updatedAt,
+        };
+        this.storage.setItem(this.originalKey(storageId), original);
+        this.storage.setItem(key, JSON.stringify(converted));
+      }
+      return { directoryPath: null };
+    });
+  }
+
+  async readOriginalProject(
+    storageId: string,
+  ): Promise<OriginalProjectContent | null> {
+    const original = this.storage.getItem(this.originalKey(storageId));
+    if (original === null) return null;
+    const record = JSON.parse(original) as {
+      files?: ProjectTextFile[];
+      document?: unknown;
+    };
+    return record.files
+      ? { files: record.files }
+      : { archiveText: JSON.stringify(record.document, null, 2) };
+  }
+
   async deleteWorkspace(id: string, expectedVersion?: string): Promise<void> {
     await this.withProjectMutationLock(async () => {
       const existing = this.readVersionedRecord(id);
       assertExpectedVersion(existing, expectedVersion);
       this.storage.removeItem(this.storageKey(id));
+      this.storage.removeItem(this.originalKey(id));
       const legacySource = this.readLegacyProjectRecord(id);
       if (legacySource) {
         this.storage.removeItem(this.legacyProjectKey(id));
@@ -626,6 +688,7 @@ export class BrowserStorage implements CurrentWorkspaceAdapter {
       this.storageKey(project.project_id)
     ) {
       this.removeLegacyMigrationSource(legacy);
+      this.moveOriginal(sourceStorageId, project.project_id);
     }
     await this.setCurrentWorkspaceId(project.project_id);
     this.pendingLegacyProjects.delete(sourceStorageId);
@@ -739,6 +802,30 @@ export class BrowserStorage implements CurrentWorkspaceAdapter {
     return [...canonical, ...oldProjects];
   }
 
+  private storedRecordKey(id: string): string | null {
+    return (
+      [this.storageKey(id), this.legacyProjectKey(id)].find(
+        (key) => this.storage.getItem(key) !== null,
+      ) ?? null
+    );
+  }
+
+  private storedDocuments(id: string): FieldDocument[] {
+    const key = this.storedRecordKey(id);
+    return key ? recordDocuments(this.storage.getItem(key)) : [];
+  }
+
+  private originalKey(id: string): string {
+    return `${originalKeyPrefix}${encodeURIComponent(id)}`;
+  }
+
+  private moveOriginal(fromId: string, toId: string): void {
+    const original = this.storage.getItem(this.originalKey(fromId));
+    if (original === null || fromId === toId) return;
+    this.storage.setItem(this.originalKey(toId), original);
+    this.storage.removeItem(this.originalKey(fromId));
+  }
+
   private requireRecord(id: string): ParsedProjectFilesRecord {
     const record = this.readRecord(id);
     if (!record) {
@@ -788,6 +875,10 @@ export class BrowserStorage implements CurrentWorkspaceAdapter {
       }
       return {
         ...parsed,
+        files: convertTextFiles(parsed.files, markOnly),
+        ...(parsed.legacyDocument
+          ? { legacyDocument: markDocument(parsed.legacyDocument) }
+          : {}),
         storageId,
         rawText: value,
         persistenceDamage: canonicalRecordDamage(parsed, value),
@@ -846,7 +937,9 @@ export class BrowserStorage implements CurrentWorkspaceAdapter {
 
     try {
       const parsed = JSON.parse(value) as unknown;
-      return isStoredProjectRecord(parsed) ? parsed : null;
+      return isStoredProjectRecord(parsed)
+        ? { ...parsed, document: markDocument(parsed.document) }
+        : null;
     } catch {
       return null;
     }
@@ -1047,11 +1140,81 @@ function parseLegacyWorkspaceRecord(
   try {
     const parsed = JSON.parse(value) as unknown;
     return isLegacyStoredWorkspaceRecord(parsed)
-      ? { ...parsed, rawText: value }
+      ? { ...parsed, document: markDocument(parsed.document), rawText: value }
       : null;
   } catch {
     return null;
   }
+}
+
+function markDocument<T>(document: T): T {
+  return toFieldCenter([{ name: "project", content: document }], markOnly)[0]
+    ?.content as T;
+}
+
+function recordDocuments(rawText: string | null): FieldDocument[] {
+  try {
+    const record = JSON.parse(rawText ?? "null") as Partial<
+      StoredProjectFilesRecord & { document: unknown }
+    > | null;
+    if (Array.isArray(record?.files)) return readableDocuments(record.files);
+    return record?.document
+      ? [{ name: "project", content: record.document }]
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function convertStoredRecord(
+  record: Partial<
+    StoredProjectFilesRecord & { document: Record<string, unknown> }
+  >,
+  answer: FieldFrameAnswer,
+): object {
+  const convertContent = <T>(content: T): T =>
+    toFieldCenter([{ name: "project", content }], answer)[0]?.content as T;
+  if (record.document) {
+    return { ...record, document: convertContent(record.document) };
+  }
+  if (record.legacyDocument) {
+    const source = JSON.parse(record.legacySourceRecord ?? "null") as {
+      document?: unknown;
+    } | null;
+    return {
+      ...record,
+      files: convertTextFiles(record.files ?? [], answer),
+      legacyDocument: convertContent(record.legacyDocument),
+      ...(source
+        ? {
+            legacySourceRecord: JSON.stringify({
+              ...source,
+              document: convertContent(source.document),
+            }),
+          }
+        : {}),
+    };
+  }
+  return { ...record, files: convertProjectFiles(record.files ?? [], answer) };
+}
+
+function convertProjectFiles(
+  files: readonly ProjectTextFile[],
+  answer: FieldFrameAnswer,
+): ProjectTextFile[] {
+  const converted = convertTextFiles(files, answer);
+  const opened = openProjectFiles(converted);
+  const hasMetadata = files.some(
+    ({ relativePath }) => relativePath === "project.json",
+  );
+  return opened.damage || !hasMetadata
+    ? converted
+    : serializeProjectFiles(
+        withCurrentLimitSignatures(
+          opened.project,
+          openProjectFiles(convertTextFiles(files, markOnly)).project,
+        ),
+      );
 }
 
 function parseLegacyMigrationRecord(
@@ -1062,7 +1225,9 @@ function parseLegacyMigrationRecord(
   if (value == null) return null;
   try {
     const parsed = JSON.parse(value) as unknown;
-    return isStoredProjectRecord(parsed) ? { ...parsed, rawText: value } : null;
+    return isStoredProjectRecord(parsed)
+      ? { ...parsed, document: markDocument(parsed.document), rawText: value }
+      : null;
   } catch {
     return null;
   }
@@ -1125,7 +1290,7 @@ function recoverLegacyProjectDocument(input: unknown) {
     }
     return deserializeProjectDocument({
       ...(input as Record<string, unknown>),
-      schema_version: 1,
+      schema_version: projectSchemaVersion,
     });
   }
 }

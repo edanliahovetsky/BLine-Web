@@ -1,5 +1,9 @@
 import type { ProtrusionSide } from "../core/config/projectConfig";
-import type { StagePoint } from "./geometry";
+import {
+  toLocalRobotPoint,
+  type StagePoint,
+  type StageRadians,
+} from "./geometry";
 import {
   elementCircleRadiusMeters,
   eventTriggerLengthMeters,
@@ -84,13 +88,13 @@ export function footprintOutlineCommands(
 export function robotFrontPoint(
   center: StagePoint,
   lengthPx: number,
-  heading: number,
+  rotation: StageRadians,
   outlineInset = 0,
 ): StagePoint {
   const distance = Math.max(0, lengthPx / 2 - outlineInset);
   return {
-    x: center.x + Math.cos(heading) * distance,
-    y: center.y - Math.sin(heading) * distance,
+    x: center.x + Math.cos(rotation) * distance,
+    y: center.y + Math.sin(rotation) * distance,
   };
 }
 
@@ -100,13 +104,10 @@ export function hitTestRobotFrontFace(
   pointer: StagePoint,
   lengthPx: number,
   widthPx: number,
-  heading: number,
+  rotation: StageRadians,
 ): boolean {
   if (lengthPx <= 0 || widthPx <= 0) return false;
-  const dx = pointer.x - center.x,
-    dy = pointer.y - center.y;
-  const x = dx * Math.cos(heading) - dy * Math.sin(heading);
-  const y = dx * Math.sin(heading) + dy * Math.cos(heading);
+  const { x, y } = toLocalRobotPoint(center, pointer, rotation);
   const { frontRadius } = elementFootprintMetrics(lengthPx, widthPx);
   const tolerance = Math.max(6, frontRadius + 2);
   return (

@@ -68,7 +68,7 @@ describe("path diagnostics", () => {
     }
     const first = workspace.paths[0].path.path_elements[0];
     if (first?.type === "waypoint") {
-      first.translation_target.x_meters = -1;
+      first.translation_target.x_meters = 9.27;
     }
     const diagnostics = derivePathDiagnostics(
       workspace.paths[0].path,
@@ -97,8 +97,8 @@ describe("path diagnostics", () => {
     if (first?.type !== "waypoint") {
       throw new Error("Expected the sample Path to begin with a waypoint");
     }
-    first.translation_target.x_meters = 8.5;
-    first.translation_target.y_meters = 5;
+    first.translation_target.x_meters = -4.5;
+    first.translation_target.y_meters = -2.5;
     const geometry = {
       length_meters: 10,
       width_meters: 6,
@@ -115,7 +115,7 @@ describe("path diagnostics", () => {
       ).some((item) => item.id === "off-field-0"),
     ).toBe(true);
 
-    first.translation_target.x_meters = 8;
+    first.translation_target.x_meters = -4;
     expect(
       derivePathDiagnostics(
         workspace.paths[0].path,
@@ -165,7 +165,7 @@ describe("path diagnostics", () => {
           y_meters: 1,
           intermediate_handoff_radius_meters: 0.45,
         }),
-        createTranslationTarget({ x_meters: 5, y_meters: 5 }),
+        createTranslationTarget({ x_meters: 5, y_meters: -3 }),
       ],
     });
     const diagnostics = derivePathDiagnostics(

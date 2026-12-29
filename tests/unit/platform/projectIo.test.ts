@@ -1766,7 +1766,9 @@ function projectFolderFile(webkitRelativePath: string): File {
     webkitRelativePath,
     text: async () =>
       JSON.stringify({
-        path_elements: [{ type: "translation", x_meters: 1, y_meters: 2 }],
+        path_elements: {
+          field_center: [{ type: "translation", x_meters: 1, y_meters: 2 }],
+        },
       }),
   } as File;
 }

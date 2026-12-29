@@ -40,12 +40,12 @@ export function createFundamentalsDemoPath(): PathModel {
   return refreshAutoVelocityConstraints(
     createPathModel({
       path_elements: [
-        waypoint(5, 2),
-        automaticTranslation(8, 6),
-        createRotationTarget({ rotation_radians: Math.PI / 2, t_ratio: 0.5 }),
+        waypoint(4, 2.5),
+        automaticTranslation(1, -1.5),
+        createRotationTarget({ rotation_radians: -Math.PI / 2, t_ratio: 0.5 }),
         createEventTrigger({ lib_key: "startIntake", t_ratio: 0.75 }),
-        automaticTranslation(12.8, 6.3),
-        waypoint(15, 2.5, -90),
+        automaticTranslation(-3.8, -1.8),
+        waypoint(-6, 2, 90),
       ],
     }),
     practiceConfig(),
@@ -56,14 +56,14 @@ export function createFundamentalsDemoPath(): PathModel {
 export function createHandoffLessonPath(): PathModel {
   return createPathModel({
     path_elements: [
-      waypoint(5, 2),
+      waypoint(4, 2.5),
       createTranslationTarget({
-        x_meters: 10.8,
-        y_meters: 6.8,
+        x_meters: -1.8,
+        y_meters: -2.3,
         intermediate_handoff_radius_meters: 0.7,
         handoff_radius_source: "manual",
       }),
-      waypoint(15, 2.5, -90),
+      waypoint(-6, 2, 90),
     ],
     constraints: createConstraints({
       max_velocity_meters_per_sec: 1.8,
@@ -87,14 +87,14 @@ export function createLowAccelerationPath(): PathModel {
   return path;
 }
 
-export const tuningObstacle = { minX: 8.7, maxX: 10.9, minY: 2.4, maxY: 6.6 };
+export const tuningObstacle = { minX: -1.9, maxX: 0.3, minY: -2.1, maxY: 2.1 };
 export const tuningMarkers: readonly TourMarker[] = [
   {
     id: "lesson-start-zone",
     label: "Start",
     kind: "zone",
-    xMeters: 6,
-    yMeters: 7.6,
+    xMeters: 3,
+    yMeters: -3.1,
     widthMeters: 1.5,
     heightMeters: 1.5,
   },
@@ -102,8 +102,8 @@ export const tuningMarkers: readonly TourMarker[] = [
     id: "lesson-goal-zone",
     label: "End",
     kind: "zone",
-    xMeters: 6,
-    yMeters: 1.4,
+    xMeters: 3,
+    yMeters: 3.1,
     widthMeters: 1.5,
     heightMeters: 1.5,
   },
@@ -111,8 +111,8 @@ export const tuningMarkers: readonly TourMarker[] = [
     id: "lesson-structure",
     label: "Obstacle",
     kind: "structure",
-    xMeters: 9.8,
-    yMeters: 4.5,
+    xMeters: -0.8,
+    yMeters: 0,
     widthMeters: 2.2,
     heightMeters: 4.2,
   },
@@ -120,8 +120,8 @@ export const tuningMarkers: readonly TourMarker[] = [
     id: "lesson-intermediate-zone",
     label: "Intermediate",
     kind: "zone",
-    xMeters: 12.3,
-    yMeters: 4.5,
+    xMeters: -3.3,
+    yMeters: 0,
     widthMeters: 1.5,
     heightMeters: 1.5,
   },
@@ -131,11 +131,11 @@ export const tuningMarkers: readonly TourMarker[] = [
 export function createTuningRectanglePath(): PathModel {
   return createPathModel({
     path_elements: [
-      waypoint(6, 7.6),
-      automaticTranslation(12.3, 7.6),
-      automaticTranslation(12.3, 4.5),
-      automaticTranslation(12.3, 1.4),
-      waypoint(6, 1.4),
+      waypoint(3, -3.1),
+      automaticTranslation(-3.3, -3.1),
+      automaticTranslation(-3.3, 0),
+      automaticTranslation(-3.3, 3.1),
+      waypoint(3, 3.1),
     ],
     ranged_constraints: [1, 2, 3, 4, 5].map((ordinal) => ({
       key: "max_velocity_meters_per_sec",
@@ -149,7 +149,7 @@ export function createTuningRectanglePath(): PathModel {
 
 export function createRotationLessonPath(): PathModel {
   return createPathModel({
-    path_elements: [waypoint(5, 4.5), waypoint(15, 4.5)],
+    path_elements: [waypoint(4, 0), waypoint(-6, 0)],
     constraints: createConstraints({ max_velocity_meters_per_sec: 2 }),
     ranged_constraints: [
       {
@@ -166,13 +166,13 @@ export function createRotationLessonPath(): PathModel {
 export function createFastRotationPath(): PathModel {
   return createPathModel({
     path_elements: [
-      waypoint(6, 4.5),
+      waypoint(3, 0),
       createRotationTarget({
-        rotation_radians: Math.PI,
+        rotation_radians: 0,
         t_ratio: 0.5,
         profiled_rotation: true,
       }),
-      waypoint(12, 4.5),
+      waypoint(-3, 0),
     ],
     constraints: createConstraints({
       max_velocity_meters_per_sec: 6,
@@ -195,15 +195,15 @@ export function createFastRotationPath(): PathModel {
 export function createEventLessonPath(): PathModel {
   return createPathModel({
     path_elements: [
-      waypoint(5, 2),
+      waypoint(4, 2.5),
       createEventTrigger({ lib_key: "startIntake", t_ratio: 0.45 }),
       createTranslationTarget({
-        x_meters: 9,
-        y_meters: 6,
+        x_meters: 0,
+        y_meters: -1.5,
         intermediate_handoff_radius_meters: 0.5,
         handoff_radius_source: "manual",
       }),
-      waypoint(15, 2.5),
+      waypoint(-6, 2),
     ],
     constraints: createConstraints({ max_velocity_meters_per_sec: 2 }),
     ranged_constraints: [

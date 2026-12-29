@@ -705,7 +705,7 @@ export const rotationTargetsTour: TourDefinition = {
     },
     {
       title: "When translation is too fast",
-      body: "This path asks the robot to face 0°, then 180°, then 0° while driving quickly. Press Play. It may pass the middle target before it has time to turn.",
+      body: "This path asks the robot to face 180°, then 0°, then 180° while driving quickly. Press Play. It may pass the middle target before it has time to turn.",
       target: "transport-play",
       visible: ["path-canvas", "path-health"],
       interact: [...playback, "path-health", "lesson-health-dialog"],

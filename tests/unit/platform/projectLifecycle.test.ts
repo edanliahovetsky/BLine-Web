@@ -4,6 +4,7 @@ import { createProject, type Project } from "../../../src/core/model/project";
 import type {
   ProjectIoWorkspace,
   ProjectIoWriteOutcome,
+  RecoveredProject,
 } from "../../../src/platform/projectIo";
 import {
   type BrowserRecoveryLockManager,
@@ -128,6 +129,7 @@ describe("Project platform lifecycle", () => {
             throw "storage-conflict: unnormalized backend failure";
           },
           createWorkspace,
+          convertRecoveredProject: async (recovered) => recovered,
         },
         journal,
       ),
@@ -170,6 +172,7 @@ describe("Project platform lifecycle", () => {
       createWorkspace: vi.fn(async () =>
         recoveryWorkspace(project("recovered-copy"), "v1"),
       ),
+      convertRecoveredProject: async (recovered: RecoveredProject) => recovered,
     };
     await expect(restoreAutosaveRecoveryJournal(io, second)).resolves.toBe(
       false,

@@ -1,0 +1,461 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { FieldFrameAnswer } from "../../../src/core/io/fieldFrame";
+import { autoVelocityStatusForPath } from "../../../src/core/constraints/autoVelocityApply";
+import type { Project } from "../../../src/core/model/project";
+import {
+  browserWebCapabilities,
+  tauriCapabilities,
+} from "../../../src/env/capabilities";
+import {
+  createProjectIoService,
+  ProjectImportCancelledError,
+  type FieldFrameConversion,
+  type FieldFrameGate,
+  type FieldFrameRequest,
+} from "../../../src/platform/projectIo";
+import {
+  createBrowserAutosaveRecoveryJournal,
+  restoreAutosaveRecoveryJournal,
+  type BrowserRecoveryLockManager,
+} from "../../../src/platform/projectLifecycle";
+import { MemoryStorage } from "../support/browserStorageFakes";
+
+const rebuiltField = { length_meters: 16.54, width_meters: 8.07 };
+const fromBlueCorner: FieldFrameAnswer = {
+  frame: "blue-corner",
+  field: rebuiltField,
+};
+
+describe("opening projects saved by v1.0.0", () => {
+  it("asks once, converts the paths, and never converts them again", async () => {
+    const storage = savedByV1();
+    const gate = new ScriptedGate(fromBlueCorner);
+
+    const opened = await service(storage, gate).initialize();
+
+    expect(anchors(opened?.project)).toEqual(convertedAnchors);
+    expect(opened?.persistenceDamage).toBeFalsy();
+    expect(gate.requests).toMatchObject([
+      { pathCount: 1, sourceName: "Sample Project" },
+    ]);
+    expect(gate.conversions).toHaveLength(1);
+
+    const later = new ScriptedGate(null);
+    const reopened = await service(storage, later).initialize();
+    expect(anchors(reopened?.project)).toEqual(convertedAnchors);
+    expect(later.requests).toEqual([]);
+    expect(later.conversions).toEqual([]);
+  });
+
+  it("keeps generated speed limits current after converting", async () => {
+    const opened = await service(
+      savedByV1(),
+      new ScriptedGate(fromBlueCorner),
+    ).initialize();
+    const path = opened!.project.paths[0].path;
+    expect(
+      path.ranged_constraints.some(({ source }) => source === "auto_velocity"),
+    ).toBe(true);
+    expect(autoVelocityStatusForPath(path, opened!.project.config).stale).toBe(
+      false,
+    );
+  });
+
+  it("keeps the original files byte for byte after converting and saving", async () => {
+    const storage = savedByV1();
+    const io = service(storage, new ScriptedGate(fromBlueCorner));
+    const opened = await io.initialize();
+    await io.saveWorkspace(
+      opened!,
+      { ...opened!.project, display_name: "Renamed" },
+      opened!.version,
+    );
+
+    const original = await io.exportOriginalProject(opened!.handle.storageId);
+
+    expect(original?.kind).toBe("folder");
+    if (original?.kind !== "folder") return;
+    const files = await Promise.all(
+      original.folder.files.map(async ({ relativePath, blob }) => ({
+        relativePath,
+        text: await blob.text(),
+      })),
+    );
+    expect(files).toEqual(savedRecord().files);
+  });
+
+  it("changes nothing when the user picks Not now", async () => {
+    const storage = savedByV1();
+    const io = service(storage, new ScriptedGate(null));
+    const [summary] = await io.listWorkspaces();
+
+    await expect(io.openWorkspace(summary.id)).resolves.toBeNull();
+
+    expect(storage.getItem(recordKey)).toBe(browserStorage[recordKey]);
+    await expect(io.exportOriginalProject(summary.id)).resolves.toBeNull();
+  });
+
+  it("refuses to open the project when there is nobody to ask", async () => {
+    const storage = savedByV1();
+    const io = createProjectIoService(browserWebCapabilities, {
+      browser: { storage },
+    });
+    const [summary] = await io.listWorkspaces();
+    await expect(io.openWorkspace(summary.id)).rejects.toThrow(
+      "don’t say which field coordinates they use",
+    );
+    expect(storage.getItem(recordKey)).toBe(browserStorage[recordKey]);
+  });
+
+  it("keeps the numbers when the user says they are already from the center", async () => {
+    const opened = await service(
+      savedByV1(),
+      new ScriptedGate({ frame: "field-center" }),
+    ).initialize();
+    expect(anchors(opened?.project)).toEqual(originalAnchors);
+  });
+});
+
+describe("importing files saved by v1.0.0", () => {
+  it("converts an archive and exports it so that it opens without a question", async () => {
+    const gate = new ScriptedGate(fromBlueCorner);
+    const io = service(new MemoryStorage(), gate);
+    const imported = await io.importProjectArchive(
+      null,
+      file("project.bline-project.json", fixture("archive.json")),
+    );
+    expect(anchors(imported.workspace.project)).toEqual(convertedAnchors);
+    expect(gate.conversions).toHaveLength(1);
+
+    const exported = await io.exportProjectArchive(imported.workspace.project);
+    const later = new ScriptedGate(null);
+    const again = await service(
+      new MemoryStorage(),
+      later,
+    ).importProjectArchive(
+      null,
+      file("again.bline-project.json", await exported.text()),
+    );
+    expect(anchors(again.workspace.project)).toEqual(convertedAnchors);
+    expect(later.requests).toEqual([]);
+  });
+
+  it("converts a folder and exports it so that it opens without a question", async () => {
+    const io = service(new MemoryStorage(), new ScriptedGate(fromBlueCorner));
+    const imported = await io.importProjectFolder(
+      null,
+      savedRecord().files.map(({ relativePath, text }) =>
+        file(`autos/${relativePath}`, text),
+      ),
+    );
+    expect(anchors(imported.workspace.project)).toEqual(convertedAnchors);
+
+    const exported = await io.exportProjectFolder(imported.workspace.project);
+    const later = new ScriptedGate(null);
+    const again = await service(new MemoryStorage(), later).importProjectFolder(
+      null,
+      await Promise.all(
+        exported.files.map(async ({ relativePath, blob }) =>
+          file(`autos/${relativePath}`, await blob.text()),
+        ),
+      ),
+    );
+    expect(anchors(again.workspace.project)).toEqual(convertedAnchors);
+    expect(later.requests).toEqual([]);
+  });
+
+  it("converts one path, and exports it so that it imports without a question", async () => {
+    const io = service(new MemoryStorage(), new ScriptedGate(fromBlueCorner));
+    const { project } = await io.createWorkspace();
+    const next = await io.importPath(
+      project,
+      file("Sample Path.json", fixture("path.json")),
+    );
+    expect(anchors(next)).toEqual(convertedAnchors);
+
+    const exported = await io.exportPath(next, next.paths.at(-1)!.path_id);
+    const later = new ScriptedGate(null);
+    const again = await service(new MemoryStorage(), later).importPath(
+      project,
+      file("Sample Path.json", await exported.text()),
+    );
+    expect(anchors(again)).toEqual(convertedAnchors);
+    expect(later.requests).toEqual([]);
+  });
+
+  it("imports nothing when the user picks Not now", async () => {
+    const storage = new MemoryStorage();
+    const gate = new ScriptedGate(null);
+    const io = service(storage, gate);
+    await expect(
+      io.importProjectArchive(
+        null,
+        file("project.bline-project.json", fixture("archive.json")),
+      ),
+    ).rejects.toBeInstanceOf(ProjectImportCancelledError);
+    expect(storage.length).toBe(0);
+    expect(gate.conversions).toEqual([]);
+  });
+
+  it("refuses a frame it does not know instead of opening an empty path", async () => {
+    const io = service(new MemoryStorage(), new ScriptedGate(fromBlueCorner));
+    const { project } = await io.createWorkspace();
+    await expect(
+      io.importPath(
+        project,
+        file("Future.json", '{"path_elements":{"some_other_frame":[]}}'),
+      ),
+    ).rejects.toThrow();
+  });
+});
+
+describe("desktop autos folders saved by v1.0.0", () => {
+  it("copies the originals aside before replacing the folder", async () => {
+    const folder = new DesktopFolder(savedRecord().files);
+    const gate = new ScriptedGate(fromBlueCorner);
+    const opened = await createProjectIoService(tauriCapabilities, {
+      tauri: { invoke: folder.invoke },
+      fieldFrameGate: gate,
+    }).initialize();
+
+    expect(anchors(opened?.project)).toEqual(convertedAnchors);
+    expect(folder.changes).toEqual([
+      "storage_preserve_original_project_files",
+      "storage_write_project_files",
+    ]);
+    expect(gate.conversions[0].original).toEqual({
+      kind: "folder",
+      directoryPath: "/team/autos/original-coordinates",
+    });
+    expect(JSON.parse(folder.text("project.json")).schema_version).toBe(2);
+    expect(
+      JSON.parse(folder.text("paths/Sample Path.json")).path_elements,
+    ).toHaveProperty("field_center");
+  });
+
+  it("leaves the folder alone when the user picks Not now", async () => {
+    const folder = new DesktopFolder(savedRecord().files);
+    await expect(
+      createProjectIoService(tauriCapabilities, {
+        tauri: { invoke: folder.invoke },
+        fieldFrameGate: new ScriptedGate(null),
+      }).initialize(),
+    ).resolves.toBeNull();
+    expect(folder.changes).toEqual([]);
+  });
+});
+
+describe("unsaved edits left behind by v1.0.0", () => {
+  const journalKey = "bline.autosave-recovery.v1:old-tab";
+
+  async function unsavedEdits(storage: MemoryStorage) {
+    const opened = await service(
+      savedByV1(),
+      new ScriptedGate({ frame: "field-center" }),
+    ).initialize();
+    const project = structuredClone(opened!.project);
+    const start = project.paths[0].path.path_elements[0];
+    if (start.type === "waypoint") start.translation_target.x_meters = 6.7;
+    storage.setItem(
+      journalKey,
+      JSON.stringify({
+        format: 2,
+        ownerId: "old-tab",
+        project,
+        expectedVersion: savedRecord().version,
+      }),
+    );
+  }
+
+  it("converts them with the answer already given for the project", async () => {
+    const storage = savedByV1();
+    await unsavedEdits(storage);
+    const gate = new ScriptedGate(fromBlueCorner);
+    const io = service(storage, gate);
+
+    await restoreAutosaveRecoveryJournal(io, journal(storage));
+
+    expect(gate.requests).toHaveLength(1);
+    const reopened = await io.initialize();
+    expect(anchors(reopened?.project)?.[0]).toEqual([
+      1.57,
+      1.535,
+      0.7854 - Math.PI,
+    ]);
+    expect(storage.getItem(journalKey)).toBeNull();
+  });
+
+  it("keeps them for later when the user picks Not now", async () => {
+    const storage = savedByV1();
+    await unsavedEdits(storage);
+    const saved = storage.getItem(journalKey);
+
+    await restoreAutosaveRecoveryJournal(
+      service(storage, new ScriptedGate(null)),
+      journal(storage),
+    );
+
+    expect(storage.getItem(journalKey)).toBe(saved);
+    expect(storage.getItem(recordKey)).toBe(browserStorage[recordKey]);
+  });
+});
+
+const originalAnchors = [
+  [5.7, 2.5, 0.7854],
+  [7, 4],
+  [2.35619],
+  [9.6, 4],
+  [10.9, 5.5, 0.7854],
+];
+const convertedAnchors = [
+  [2.57, 1.535, 0.7854 - Math.PI],
+  [1.27, 0.035],
+  [2.35619 - Math.PI],
+  [-1.33, 0.035],
+  [-2.63, -1.465, 0.7854 - Math.PI],
+];
+
+const browserStorage = JSON.parse(fixture("browser-storage.json")) as Record<
+  string,
+  string
+>;
+const recordKey = `bline-web:workspace:${browserStorage["bline-web:current-workspace"]}`;
+
+function savedRecord() {
+  return JSON.parse(browserStorage[recordKey]) as {
+    version: string;
+    files: { relativePath: string; text: string }[];
+  };
+}
+
+function savedByV1(): MemoryStorage {
+  const storage = new MemoryStorage();
+  for (const [key, value] of Object.entries(browserStorage)) {
+    storage.setItem(key, value);
+  }
+  return storage;
+}
+
+function fixture(name: string): string {
+  return readFileSync(
+    new URL(`../../fixtures/field-frame/v1.0.0/${name}`, import.meta.url),
+    "utf8",
+  );
+}
+
+function service(storage: MemoryStorage, fieldFrameGate: FieldFrameGate) {
+  return createProjectIoService(browserWebCapabilities, {
+    browser: { storage },
+    fieldFrameGate,
+  });
+}
+
+function file(path: string, text: string): File {
+  return {
+    name: path.split("/").at(-1) ?? path,
+    webkitRelativePath: path.includes("/") ? path : "",
+    text: async () => text,
+  } as File;
+}
+
+function anchors(project: Project | undefined) {
+  return project?.paths.at(-1)?.path.path_elements.flatMap((element) => {
+    switch (element.type) {
+      case "waypoint":
+        return [
+          [
+            element.translation_target.x_meters,
+            element.translation_target.y_meters,
+            element.rotation_target.rotation_radians,
+          ],
+        ];
+      case "translation":
+        return [[element.x_meters, element.y_meters]];
+      case "rotation":
+        return [[element.rotation_radians]];
+      default:
+        return [];
+    }
+  });
+}
+
+function journal(storage: MemoryStorage) {
+  const lockManager: BrowserRecoveryLockManager = {
+    request: async (name, _options, callback) => callback({ name }),
+  };
+  return createBrowserAutosaveRecoveryJournal(storage, {
+    ownerId: "new-tab",
+    lockManager,
+  });
+}
+
+class ScriptedGate implements FieldFrameGate {
+  readonly requests: FieldFrameRequest[] = [];
+  readonly conversions: FieldFrameConversion[] = [];
+
+  constructor(private readonly answer: FieldFrameAnswer | null) {}
+
+  async ask(request: FieldFrameRequest) {
+    this.requests.push(request);
+    return this.answer;
+  }
+
+  converted(conversion: FieldFrameConversion) {
+    this.conversions.push(conversion);
+  }
+}
+
+class DesktopFolder {
+  readonly changes: string[] = [];
+  private version = "v1";
+
+  constructor(private files: { relativePath: string; text: string }[]) {}
+
+  text(relativePath: string): string {
+    return (
+      this.files.find((entry) => entry.relativePath === relativePath)?.text ??
+      ""
+    );
+  }
+
+  invoke = async <T>(
+    command: string,
+    args?: Record<string, unknown>,
+  ): Promise<T> => {
+    const summary = {
+      directoryLocator: "/team/autos",
+      displayName: "autos",
+      version: this.version,
+      updatedAt: "2026-12-28T00:00:00.000Z",
+    };
+    if (command === "storage_read_project_files") {
+      return {
+        ...summary,
+        files: this.files.map(({ relativePath, text }) => ({
+          relativePath,
+          contents: text,
+        })),
+        legacyFiles: [],
+      } as T;
+    }
+    if (command === "storage_preserve_original_project_files") {
+      this.changes.push(command);
+      return "/team/autos/original-coordinates" as T;
+    }
+    if (command === "storage_write_project_files") {
+      this.changes.push(command);
+      const { files } = args as {
+        files: { relativePath: string; contents: string }[];
+      };
+      this.files = files.map(({ relativePath, contents }) => ({
+        relativePath,
+        text: contents,
+      }));
+      this.version = "v2";
+      return { ...summary, version: this.version } as T;
+    }
+    if (/recent|list/.test(command)) return [summary] as T;
+    return summary as T;
+  };
+}

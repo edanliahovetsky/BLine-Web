@@ -68,7 +68,7 @@ interface ImportRecord {
   autosPath: string;
 }
 
-export const autosEditorStateSchemaVersion = 1;
+export const autosEditorStateSchemaVersion = 2;
 export const autosEditorStatePath = ".bline-web/state.json";
 
 type AutosEditorKinematicConstraints = Pick<
@@ -125,6 +125,25 @@ export function serializeBLineProjectFolder(
       blob: new Blob([text], { type: "application/json" }),
     })),
   };
+}
+
+export async function readProjectFolderDocuments(
+  files: readonly ProjectFolderImportFile[],
+): Promise<ProjectTextFile[]> {
+  return Promise.all(
+    createImportRecords(files)
+      .filter(({ autosPath }) => isProjectFolderDocument(autosPath))
+      .map(async ({ file, rawPath }) => ({
+        relativePath: rawPath,
+        text: await file.text(),
+      })),
+  );
+}
+
+function isProjectFolderDocument(autosPath: string): boolean {
+  return /^(config\.json|project\.json|pathgroups\.json|paths\/[^/]+\.json|\.bline-web\/(state|path-metadata|field-assets)\.json)$/i.test(
+    autosPath,
+  );
 }
 
 export async function deserializeBLineProjectFolder(

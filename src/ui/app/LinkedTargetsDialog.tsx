@@ -7,7 +7,9 @@ import type {
   LinkedTargetKind,
   Project,
 } from "../../core/model/project";
+import { headingToStageRadians } from "../../canvas/geometry";
 import {
+  awayFromBlueRadians,
   coordinateEditBounds,
   fieldCoordinateLengthMeters,
   fieldCoordinateWidthMeters,
@@ -103,9 +105,9 @@ export function LinkedTargetsDialog({
     const targetId = projectStore.getState().createLinkedTarget({
       display_name: nextLinkedTargetName(project, kind),
       kind,
-      x_meters: coordinateLength / 2,
-      y_meters: coordinateWidth / 2,
-      rotation_radians: kind === "waypoint" ? 0 : null,
+      x_meters: 0,
+      y_meters: 0,
+      rotation_radians: kind === "waypoint" ? awayFromBlueRadians : null,
       locked: false,
     });
     setSelectedTargetId(targetId);
@@ -485,7 +487,7 @@ function LinkedTargetListGlyph({ target }: { target: LinkedTarget }) {
     >
       {target.kind === "waypoint" ? (
         <g
-          transform={`rotate(${-radiansToDegrees(target.rotation_radians ?? 0)})`}
+          transform={`rotate(${radiansToDegrees(headingToStageRadians(target.rotation_radians ?? 0))})`}
         >
           <rect
             x="-12.2"

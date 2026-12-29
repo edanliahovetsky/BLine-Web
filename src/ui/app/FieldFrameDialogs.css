@@ -1,0 +1,71 @@
+.field-frame-dialog {
+  width: min(520px, 100%);
+}
+.field-frame-dialog__choices {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.field-frame-dialog__choices legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--bline-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 550;
+}
+.field-frame-dialog__choices label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid var(--bline-border-control);
+  border-radius: 6px;
+  color: var(--bline-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.field-frame-dialog__choices label:has(input:checked) {
+  border-color: var(--bline-accent);
+  background: var(--bline-accent-soft);
+}
+.field-frame-dialog__choices input {
+  margin: 3px 0 0;
+  accent-color: var(--bline-accent);
+}
+.field-frame-dialog__choices strong {
+  display: block;
+  color: var(--bline-text-primary);
+  font-weight: 600;
+}
+.field-frame-dialog__example {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--bline-surface-inset);
+  font-size: 0.8125rem;
+}
+.field-frame-dialog__example div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.field-frame-dialog__example dt {
+  color: var(--bline-text-secondary);
+}
+.field-frame-dialog__example dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.field-frame-dialog__path {
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+.field-frame-dialog__aside {
+  color: var(--bline-text-secondary);
+}

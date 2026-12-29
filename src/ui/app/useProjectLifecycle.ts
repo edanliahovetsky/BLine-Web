@@ -28,6 +28,7 @@ import {
   type AutosaveStatus,
 } from "../../state/autosave";
 import { autoVelocityStore } from "../../state/autoVelocityStore";
+import { fieldFrameStore } from "../../state/fieldFrameStore";
 import {
   legacyProjectMigrationOwnsSession,
   projectStore,
@@ -216,7 +217,9 @@ export function useProjectLifecycle({
   useEffect(() => {
     let cancelled = false;
     const capabilities = environmentCapabilities;
-    const service = createProjectIoService(capabilities);
+    const service = createProjectIoService(capabilities, {
+      fieldFrameGate: fieldFrameStore.getState(),
+    });
 
     projectStore.getState().setProjectIoService(service);
 

@@ -35,34 +35,34 @@ describe("lesson practice scenario", () => {
     expect(broken.path_elements.filter(isEventTrigger)[0].lib_key).toBe("");
     const endpoint = broken.path_elements.at(-1)!;
     expect(isWaypoint(endpoint) && endpoint.translation_target.y_meters).toBe(
-      -0.25,
+      4.75,
     );
   });
 
   it("checks bumper clearance along whole segments, including between samples", () => {
     expect(
       segmentClearsStructure(
-        { x_meters: 8, y_meters: 3 },
-        { x_meters: 14, y_meters: 3 },
+        { x_meters: 1, y_meters: 1.5 },
+        { x_meters: -5, y_meters: 1.5 },
         0,
       ),
     ).toBe(false);
     expect(
       segmentClearsStructure(
-        { x_meters: 8, y_meters: 4.4 },
-        { x_meters: 14, y_meters: 4.4 },
+        { x_meters: 1, y_meters: 0.1 },
+        { x_meters: -5, y_meters: 0.1 },
         0,
       ),
     ).toBe(true);
     expect(
       segmentClearsStructure(
-        { x_meters: 8, y_meters: 4.4 },
-        { x_meters: 14, y_meters: 4.4 },
+        { x_meters: 1, y_meters: 0.1 },
+        { x_meters: -5, y_meters: 0.1 },
         0.6,
       ),
     ).toBe(false);
     const path = createPathModel({
-      path_elements: [waypoint(8, 4.4), waypoint(14, 4.4)],
+      path_elements: [waypoint(1, 0.1), waypoint(-5, 0.1)],
     });
     expect(clearance(path, practiceConfig())).toBe(false);
   });
@@ -107,9 +107,9 @@ describe("lesson practice scenario", () => {
       simulatePathWithTrace(after, practiceConfig()).trace,
     )!;
     expect(large.time).toBeLessThan(small.time - 1);
-    expect(Math.hypot(small.x - 10.8, small.y - 6.8)).toBeLessThanOrEqual(0.25);
-    expect(Math.hypot(large.x - 10.8, large.y - 6.8)).toBeGreaterThan(1.45);
-    expect(Math.hypot(large.x - 10.8, large.y - 6.8)).toBeLessThanOrEqual(1.5);
+    expect(Math.hypot(small.x + 1.8, small.y + 2.3)).toBeLessThanOrEqual(0.25);
+    expect(Math.hypot(large.x + 1.8, large.y + 2.3)).toBeGreaterThan(1.45);
+    expect(Math.hypot(large.x + 1.8, large.y + 2.3)).toBeLessThanOrEqual(1.5);
     expect(clearance(after, practiceConfig(), true)).toBe(false);
   });
 });

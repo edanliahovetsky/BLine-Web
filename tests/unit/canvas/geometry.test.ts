@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { createProjectDocument } from "../../../src/core/io/projectSchema";
-import { defaultFieldGeometry } from "../../../src/core/field/fieldConfig";
 import {
   createEventTrigger,
   createPathModel,
@@ -22,7 +21,10 @@ import {
   interpolateSegmentPosition,
   projectPointToSegmentRatio,
   getRenderableElementPositions,
+  headingToStageRadians,
+  headingTowardStagePoint,
   modelToStagePoint,
+  screenStepToModel,
   stageToModelPoint,
   stagePointsDiffer,
 } from "../../../src/canvas/geometry";
@@ -85,6 +87,45 @@ describe("canvas geometry", () => {
     expect(stagePointsDiffer({ x: 12, y: 8 }, { x: 12.01, y: 8 })).toBe(true);
   });
 
+  it("draws field center in the middle, blue on the left, and headings the way the robot faces", () => {
+    const viewport = createFieldViewport({ width: 1000, height: 600 }, 24, {
+      length_meters: 10,
+      width_meters: 5,
+      coordinate_offset_meters: 0,
+    });
+    const center = modelToStagePoint({ x_meters: 0, y_meters: 0 }, viewport);
+    expect(center).toEqual({ x: 500, y: 300 });
+    const robot = { x_meters: 1, y_meters: -1 };
+    for (const heading of [0, Math.PI / 6, Math.PI / 2, -2.5]) {
+      const ahead = modelToStagePoint(
+        {
+          x_meters: robot.x_meters + Math.cos(heading),
+          y_meters: robot.y_meters + Math.sin(heading),
+        },
+        viewport,
+      );
+      const from = modelToStagePoint(robot, viewport);
+      const drawn = headingToStageRadians(heading);
+      expect(ahead.x - from.x).toBeCloseTo(Math.cos(drawn) * viewport.scale, 6);
+      expect(ahead.y - from.y).toBeCloseTo(Math.sin(drawn) * viewport.scale, 6);
+      const dragged = headingTowardStagePoint(from, ahead);
+      expect(Math.cos(dragged - heading)).toBeCloseTo(1, 9);
+    }
+    const blueWall = modelToStagePoint({ x_meters: 5, y_meters: 0 }, viewport);
+    expect(blueWall.x).toBeLessThan(center.x);
+  });
+
+  it("moves the way the arrow key points on screen", () => {
+    const viewport = createFieldViewport({ width: 1000, height: 600 });
+    const right = screenStepToModel(1, 0);
+    const up = screenStepToModel(0, 1);
+    const origin = modelToStagePoint({ x_meters: 0, y_meters: 0 }, viewport);
+    expect(modelToStagePoint(right, viewport).x).toBeGreaterThan(origin.x);
+    expect(modelToStagePoint(right, viewport).y).toBeCloseTo(origin.y, 9);
+    expect(modelToStagePoint(up, viewport).y).toBeLessThan(origin.y);
+    expect(modelToStagePoint(up, viewport).x).toBeCloseTo(origin.x, 9);
+  });
+
   it("round-trips model coordinates through stage coordinates", () => {
     const viewport = createFieldViewport({ width: 960, height: 540 });
     const modelPoint = { x_meters: 3.25, y_meters: 2.75 };
@@ -107,8 +148,8 @@ describe("canvas geometry", () => {
 
     expect(viewport.width / viewport.height).toBeCloseTo(2, 6);
     expect(viewport.field.length_meters).toBe(10);
-    expect(stagePoint.x).toBeCloseTo(viewport.x + 3.5 * viewport.scale, 6);
-    expect(stagePoint.y).toBeCloseTo(viewport.y + 2.5 * viewport.scale, 6);
+    expect(stagePoint.x).toBeCloseTo(viewport.x + 2.5 * viewport.scale, 6);
+    expect(stagePoint.y).toBeCloseTo(viewport.y + 4 * viewport.scale, 6);
     expect(roundTrip.x_meters).toBeCloseTo(modelPoint.x_meters, 6);
     expect(roundTrip.y_meters).toBeCloseTo(modelPoint.y_meters, 6);
   });
@@ -126,13 +167,15 @@ describe("canvas geometry", () => {
       width: viewport.width,
       height: viewport.height,
     });
-    expect(modelToStagePoint({ x_meters: 0, y_meters: 5 }, viewport)).toEqual({
+    expect(
+      modelToStagePoint({ x_meters: 5, y_meters: -2.5 }, viewport),
+    ).toEqual({
       x: viewport.x,
       y: viewport.y,
     });
   });
 
-  it("uses per-axis coordinate offsets when present", () => {
+  it("clamps to per-axis coordinate offsets when present", () => {
     const viewport = createFieldViewport({ width: 1000, height: 600 }, 24, {
       length_meters: 10,
       width_meters: 5,
@@ -144,31 +187,27 @@ describe("canvas geometry", () => {
     const stagePoint = modelToStagePoint(modelPoint, viewport);
     const roundTrip = stageToModelPoint(stagePoint, viewport);
 
-    expect(stagePoint.x).toBeCloseTo(viewport.x + 3.5 * viewport.scale, 6);
-    expect(stagePoint.y).toBeCloseTo(viewport.y + 3 * viewport.scale, 6);
+    expect(stagePoint.x).toBeCloseTo(viewport.x + 2.5 * viewport.scale, 6);
+    expect(stagePoint.y).toBeCloseTo(viewport.y + 4 * viewport.scale, 6);
     expect(roundTrip.x_meters).toBeCloseTo(modelPoint.x_meters, 6);
     expect(roundTrip.y_meters).toBeCloseTo(modelPoint.y_meters, 6);
     expect(
       clampModelPoint({ x_meters: 100, y_meters: 100 }, viewport.field),
     ).toEqual({
-      x_meters: 8,
-      y_meters: 4,
+      x_meters: 4,
+      y_meters: 2,
     });
   });
 
   it("clamps model coordinates to field bounds without robot extents", () => {
-    expect(clampModelPoint({ x_meters: -1, y_meters: -1 })).toEqual({
-      x_meters: 0,
-      y_meters: 0,
+    expect(clampModelPoint({ x_meters: -100, y_meters: -100 })).toEqual({
+      x_meters: -8.27,
+      y_meters: -4.035,
     });
 
     expect(clampModelPoint({ x_meters: 100, y_meters: 100 })).toEqual({
-      x_meters:
-        defaultFieldGeometry.length_meters -
-        defaultFieldGeometry.coordinate_offset_meters * 2,
-      y_meters:
-        defaultFieldGeometry.width_meters -
-        defaultFieldGeometry.coordinate_offset_meters * 2,
+      x_meters: 8.27,
+      y_meters: 4.035,
     });
 
     expect(
@@ -181,8 +220,8 @@ describe("canvas geometry", () => {
         },
       ),
     ).toEqual({
-      x_meters: 8,
-      y_meters: 3,
+      x_meters: 4,
+      y_meters: 1.5,
     });
   });
 
@@ -194,7 +233,7 @@ describe("canvas geometry", () => {
       coordinate_offset_meters: 0.25,
     });
     const stagePoint = modelToStagePoint(
-      { x_meters: 5.7, y_meters: 2.5 },
+      { x_meters: -5.7, y_meters: -2.5 },
       viewport,
     );
     expect(stagePoint.x).toBeGreaterThan(viewport.x + viewport.width);
@@ -355,7 +394,7 @@ describe("canvas geometry", () => {
       createTranslationTarget({ x_meters: 9, y_meters: 3 }),
     ];
 
-    expect(getElementHeadingRadians(elements, 0)).toBeCloseTo(0, 6);
+    expect(getElementHeadingRadians(elements, 0)).toBeCloseTo(Math.PI, 6);
     expect(getElementHeadingRadians(elements, 1)).toBeCloseTo(Math.PI / 4, 6);
     expect(getElementHeadingRadians(elements, 2)).toBeCloseTo(Math.PI / 2, 6);
     expect(getElementHeadingRadians(elements, 3)).toBeCloseTo(Math.PI / 2, 6);

@@ -18,6 +18,7 @@ export function isRejectedProjectImport(error: unknown): boolean {
       "ProjectImportValidationError",
       "ProjectAlreadyExistsError",
       "ProjectImportCancelledError",
+      "UnreadablePathError",
     ].includes(error.name)
   );
 }
