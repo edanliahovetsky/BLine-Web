@@ -1,23 +1,39 @@
 import type { ShellKind } from "../env/capabilities";
 
-export function createBugReportUrl({
-  releaseName,
-  version,
-  shell,
-  userAgent,
-}: {
+interface AppDetails {
   releaseName: string;
   version: string;
   shell: ShellKind;
   userAgent: string;
-}): string {
+}
+
+export function createBugReportUrl(app: AppDetails): string {
+  return createIssueUrl(
+    `[${app.version}] `,
+    `### What happened?\n\nDescribe the problem and what you expected.\n\n### Steps to reproduce\n\n1. \n2. \n3. \n\n### Screenshots or files (optional)\n\nAttach anything that helps explain the problem.\n\n`,
+    app,
+  );
+}
+
+export function createLabsFeedbackUrl(
+  featureName: string,
+  app: AppDetails,
+): string {
+  return createIssueUrl(
+    `[Labs: ${featureName}] `,
+    `### What do you think of ${featureName}?\n\nWhat works, what gets in the way, and what is missing?\n\n### Screenshots or files (optional)\n\nAttach anything that helps explain it.\n\n`,
+    app,
+  );
+}
+
+function createIssueUrl(title: string, body: string, app: AppDetails): string {
   const url = new URL(
     "https://github.com/edanliahovetsky/BLine-Web/issues/new",
   );
-  url.searchParams.set("title", `[${version}] `);
+  url.searchParams.set("title", title);
   url.searchParams.set(
     "body",
-    `### What happened?\n\nDescribe the problem and what you expected.\n\n### Steps to reproduce\n\n1. \n2. \n3. \n\n### Screenshots or files (optional)\n\nAttach anything that helps explain the problem.\n\n### App details\n\n- Release: ${releaseName}\n- Version: ${version}\n- App: ${shell === "tauri" ? "Desktop" : "Browser"}\n- Browser / system: ${userAgent}\n`,
+    `${body}### App details\n\n- Release: ${app.releaseName}\n- Version: ${app.version}\n- App: ${app.shell === "tauri" ? "Desktop" : "Browser"}\n- Browser / system: ${app.userAgent}\n`,
   );
   return url.toString();
 }

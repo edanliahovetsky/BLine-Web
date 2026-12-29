@@ -6,6 +6,7 @@ import type {
   ProjectPathGroup,
   LinkedTarget,
 } from "../../core/model/project";
+import { setLabsLessonActive } from "../../state/labsStore";
 import { rememberCompletedTourIds } from "../../userData";
 
 export type TourPlacement = "above" | "below" | "left" | "right";
@@ -291,3 +292,7 @@ export function createTourStore(
 export const tourStore = createTourStore({
   onCompletedChange: rememberCompletedTourIds,
 });
+
+tourStore.subscribe(({ activeTourId }) =>
+  setLabsLessonActive(activeTourId !== null),
+);

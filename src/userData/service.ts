@@ -1460,7 +1460,7 @@ function mergeConcurrentUserData(
   );
   const fieldAssetCleanupIds = [
     ...new Set([
-      ...mergeCleanupIds(
+      ...mergeIds(
         base.field_asset_cleanup_ids,
         local.field_asset_cleanup_ids,
         remote.field_asset_cleanup_ids,
@@ -1531,6 +1531,11 @@ function mergeConcurrentUserData(
     completed_tour_ids: [
       ...new Set([...remote.completed_tour_ids, ...local.completed_tour_ids]),
     ],
+    enabled_lab_ids: mergeIds(
+      base.enabled_lab_ids ?? [],
+      local.enabled_lab_ids ?? [],
+      remote.enabled_lab_ids ?? [],
+    ),
     automatic_generation: {
       keep_in_sync: mergeValue(
         base.automatic_generation.keep_in_sync,
@@ -1569,7 +1574,7 @@ function mergeFieldAssetStaging(
   return merged;
 }
 
-function mergeCleanupIds(
+function mergeIds(
   baseIds: readonly string[],
   localIds: readonly string[],
   remoteIds: readonly string[],
@@ -1580,7 +1585,7 @@ function mergeCleanupIds(
   const merged: string[] = [];
   for (const entryId of new Set([...base, ...local, ...remote])) {
     if (base.has(entryId)) {
-      // Either cleanup owner may verify deletion and clear the tombstone.
+      // An id removed by either side stays removed.
       if (local.has(entryId) && remote.has(entryId)) merged.push(entryId);
       continue;
     }

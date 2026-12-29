@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   createBugReportUrl,
+  createLabsFeedbackUrl,
   openDesktopBugReport,
 } from "../../src/platform/bugReport";
 
@@ -35,6 +37,28 @@ describe("bug reporting", () => {
       expect(url.hash).toBe("");
     },
   );
+
+  it("names the Labs feature in feedback and stays inside the desktop link permission", () => {
+    const url = createLabsFeedbackUrl("Fast & Loose", {
+      releaseName: "BLine Web 1.0.0",
+      version: "1.0.0",
+      shell: "tauri",
+      userAgent: "System",
+    });
+    const { permissions } = JSON.parse(
+      readFileSync("src-tauri/capabilities/default.json", "utf8"),
+    );
+    const allowed: string = permissions.find(
+      (entry: { identifier?: string }) =>
+        entry.identifier === "opener:allow-open-url",
+    ).allow[0].url;
+    expect(allowed.endsWith("*")).toBe(true);
+    expect(url.startsWith(allowed.slice(0, -1))).toBe(true);
+    const { searchParams } = new URL(url);
+    expect(searchParams.get("title")).toBe("[Labs: Fast & Loose] ");
+    expect(searchParams.get("body")).toContain("Version: 1.0.0");
+    expect(searchParams.get("body")).toContain("App: Desktop");
+  });
 
   it("opens desktop reports in the system browser and propagates failures", async () => {
     const { openUrl } = await import("@tauri-apps/plugin-opener");

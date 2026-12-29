@@ -13,10 +13,12 @@
     "tests/e2e",
     "tests/offline",
     "tests/handoff",
+    "tests/labs",
     "service",
     "parity-harness",
     "scripts/offline-build.ts",
-    "scripts/release-config.ts"
+    "scripts/release-config.ts",
+    "vite.config.ts"
   ],
   "references": [
     {

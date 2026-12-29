@@ -1,0 +1,74 @@
+.config-dialog__done {
+  margin-left: auto;
+}
+
+.config-dialog__nav-item--labs {
+  position: relative;
+  margin-top: 13px;
+}
+
+.config-dialog__nav-item--labs::before {
+  position: absolute;
+  top: -11px;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--bline-border-subtle);
+  content: "";
+  pointer-events: none;
+}
+
+.labs-settings__intro {
+  margin: 0;
+  color: var(--bline-text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.labs-feature {
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 8px;
+  padding: 10px;
+}
+
+.labs-feature .config-row__copy {
+  cursor: pointer;
+}
+
+.labs-feature__feedback {
+  justify-self: start;
+  border-radius: 3px;
+  color: var(--bline-accent);
+  font-size: 0.72rem;
+  text-decoration: none;
+}
+
+.labs-feature__feedback:hover {
+  color: var(--bline-accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.labs-feature__feedback:focus-visible {
+  outline: 2px solid var(--bline-focus-ring);
+  outline-offset: 3px;
+}
+
+.labs-feature__error {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 980px) {
+  .config-dialog__nav-item--labs {
+    margin-top: 0;
+    margin-left: 9px;
+  }
+
+  .config-dialog__nav-item--labs::before {
+    top: 4px;
+    right: auto;
+    bottom: 4px;
+    left: -9px;
+    border-top: 0;
+    border-left: 1px solid var(--bline-border-subtle);
+  }
+}

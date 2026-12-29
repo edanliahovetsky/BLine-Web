@@ -214,6 +214,16 @@ export function rememberCompletedTourIds(ids: readonly string[]): void {
   }));
 }
 
+export function rememberLabsFeature(id: string, on: boolean): string[] {
+  const updated = updateUserData((current) => {
+    const others = (current.enabled_lab_ids ?? []).filter(
+      (enabledId) => enabledId !== id,
+    );
+    return { ...current, enabled_lab_ids: on ? [...others, id] : others };
+  });
+  return updated.enabled_lab_ids ?? [];
+}
+
 export function rememberAutomaticGenerationKeepInSync(enabled: boolean): void {
   updateUserData((current) => ({
     ...current,
