@@ -7,6 +7,7 @@ import {
   resolveHandoffMode,
 } from "../model/handoffModes";
 import {
+  countAnchorElements,
   isEventTrigger,
   isRotationTarget,
   isWaypoint,
@@ -225,15 +226,7 @@ function runPathSimulation(
   let segmentIndex = 0;
   const endX = anchors[anchors.length - 1].x;
   const endY = anchors[anchors.length - 1].y;
-  const finalOrdinal = anchors.length - (anchors[0].pathIndex < 0 ? 1 : 0);
-  const endMinimum = resolveVelocityBaseline(
-    activeTranslationLimit(path, "max_velocity_meters_per_sec", finalOrdinal) ??
-      baseMaxV,
-    activeTranslationLimit(path, "min_velocity_meters_per_sec", finalOrdinal) ??
-      path.constraints.min_velocity_meters_per_sec ??
-      0,
-    baseMaxV,
-  ).min;
+  const endMinimum = pathEndMinimumVelocity(path, baseMaxV);
   const rollingEnd = endMinimum > 0;
 
   const minTransV = minimumPositiveConstraint(
@@ -877,6 +870,21 @@ export function resolveVelocityBaseline(
   }
 
   return { max, min };
+}
+
+export function pathEndMinimumVelocity(
+  path: PathModel,
+  baseMaxVelocity: number,
+): number {
+  const finalOrdinal = countAnchorElements(path.path_elements);
+  return resolveVelocityBaseline(
+    activeTranslationLimit(path, "max_velocity_meters_per_sec", finalOrdinal) ??
+      baseMaxVelocity,
+    activeTranslationLimit(path, "min_velocity_meters_per_sec", finalOrdinal) ??
+      path.constraints.min_velocity_meters_per_sec ??
+      0,
+    baseMaxVelocity,
+  ).min;
 }
 
 function applyTranslationMinimumBaseline(

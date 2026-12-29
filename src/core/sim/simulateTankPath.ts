@@ -16,6 +16,7 @@ import {
   handoffRadiusForSegment,
   minimumPositiveConstraint,
   normalizeSimulationConfig,
+  pathEndMinimumVelocity,
   remainingDistanceFrom,
   resolveVelocityBaseline,
 } from "./simulatePath";
@@ -76,7 +77,6 @@ export function simulateTankPath(
   const finalHeading =
     last?.type === "waypoint" ? last.rotation_target.rotation_radians : null;
   const end = anchors.at(-1)!;
-  const finalOrdinal = anchors.length - (ghost ? 1 : 0);
   const baseV =
     path.constraints.max_velocity_meters_per_sec ??
     cfg.default_max_velocity_meters_per_sec ??
@@ -95,13 +95,7 @@ export function simulateTankPath(
     360;
   const baseMinV = path.constraints.min_velocity_meters_per_sec ?? 0;
   const baseMinW = path.constraints.min_velocity_deg_per_sec ?? 0;
-  const endMinimum = resolveVelocityBaseline(
-    activeTranslationLimit(path, "max_velocity_meters_per_sec", finalOrdinal) ??
-      baseV,
-    activeTranslationLimit(path, "min_velocity_meters_per_sec", finalOrdinal) ??
-      baseMinV,
-    baseV,
-  ).min;
+  const endMinimum = pathEndMinimumVelocity(path, baseV);
   const rolling = endMinimum > 0;
   const positionTolerance =
     path.constraints.end_translation_tolerance_meters ??
