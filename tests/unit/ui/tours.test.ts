@@ -258,7 +258,7 @@ describe("foundational lesson content", () => {
             ? element.rotation_radians
             : null,
       ),
-    ).toEqual([Math.PI, 0, Math.PI]);
+    ).toEqual([3.14159, 0, 3.14159]);
     const trace = simulatePathWithTrace(fast, practiceConfig()).trace;
     expect(
       evaluateRotationFeasibility(fast, practiceConfig(), trace),

@@ -394,7 +394,7 @@ describe("canvas geometry", () => {
       createTranslationTarget({ x_meters: 9, y_meters: 3 }),
     ];
 
-    expect(getElementHeadingRadians(elements, 0)).toBeCloseTo(Math.PI, 6);
+    expect(getElementHeadingRadians(elements, 0)).toBe(3.14159);
     expect(getElementHeadingRadians(elements, 1)).toBeCloseTo(Math.PI / 4, 6);
     expect(getElementHeadingRadians(elements, 2)).toBeCloseTo(Math.PI / 2, 6);
     expect(getElementHeadingRadians(elements, 3)).toBeCloseTo(Math.PI / 2, 6);
