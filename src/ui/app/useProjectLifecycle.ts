@@ -28,12 +28,12 @@ import {
   type AutosaveStatus,
 } from "../../state/autosave";
 import { autoVelocityStore } from "../../state/autoVelocityStore";
-import { hydrateLabs } from "../../state/labsStore";
 import {
   legacyProjectMigrationOwnsSession,
   projectStore,
   type SaveFailureDecision,
 } from "../../state/projectStore";
+import { hydrateLabs } from "../../state/labsStore";
 import { flushUserData, initializeUserData } from "../../userData";
 import { tourStore } from "../tours/tourStore";
 

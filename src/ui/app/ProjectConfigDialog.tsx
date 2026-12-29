@@ -424,7 +424,7 @@ export function ProjectConfigDialog({
 
           {!walkthrough && (
             <footer className="config-dialog__footer">
-              {activeSection === "labs" && !isDirty ? (
+              {activeSection === "labs" && !isDirty && !saving ? (
                 <button
                   type="button"
                   className="primary-action config-dialog__done"
