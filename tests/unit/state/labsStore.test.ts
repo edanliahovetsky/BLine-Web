@@ -10,6 +10,7 @@ import {
   labsStore,
   setLabsFeature,
 } from "../../../src/state/labsStore";
+import { tourStore } from "../../../src/ui/tours/tourStore";
 import { flushUserData, initializeUserData } from "../../../src/userData";
 import {
   BROWSER_USER_DATA_KEY,
@@ -118,6 +119,32 @@ describe("Labs choices", () => {
     };
     await openApp(fullStorage);
     expect(isLabsFeatureOn(alpha)).toBe(false);
+  });
+
+  it("opens desktop data saved before Labs when its file cannot be written", async () => {
+    const tauriInvoke = (async (command) => {
+      if (command === "storage_read_user_data") {
+        return { revision: 1, data: structuredClone(defaultUserData) };
+      }
+      throw new Error("The disk is full");
+    }) as UserDataInvoke;
+    const opened = await initializeUserData(tauriCapabilities, {
+      tauriInvoke,
+      browserStorage: memoryStorage(),
+    });
+    expect(opened).toEqual(defaultUserData);
+  });
+
+  it("is off during a lesson and returns to the saved choice after it", async () => {
+    const storage = memoryStorage();
+    await openApp(storage);
+    setLabsFeature(alpha, true);
+    tourStore.getState().start("editor-basics");
+    expect(isLabsFeatureOn(alpha)).toBe(false);
+    tourStore.getState().exit();
+    expect(isLabsFeatureOn(alpha)).toBe(true);
+    await flushUserData();
+    expect(savedIds(storage)).toEqual(["alpha"]);
   });
 
   it.each([

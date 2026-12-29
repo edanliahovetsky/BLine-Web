@@ -18,7 +18,8 @@ export function LabsSettings() {
     <section className="config-dialog__section">
       <h2>Labs</h2>
       <p className="labs-settings__intro">
-        Experiments for you to try. They can change or go away.
+        Unfinished features you can try early. They may change, break or go
+        away.
       </p>
       <div className="config-dialog__section-body">
         {labsFeatures.map((feature) => (

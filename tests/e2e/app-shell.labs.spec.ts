@@ -287,3 +287,30 @@ test("projects saved before Labs open when preferences cannot be written", async
   await expect(page.getByTestId("path-stage")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("a feature that is on stays off during a lesson", async ({ page }) => {
+  await registerLabs(page, [fakeFeature]);
+  await gotoSampleEditor(page);
+  await openLabs(page);
+  await labsSwitch(page).click();
+  await editorState(page);
+  const featureOn = () =>
+    page.evaluate(async (id) => {
+      const { isLabsFeatureOn }: typeof import("../../src/state/labsStore") =
+        await import(/* @vite-ignore */ "/src/state/labsStore.ts" as string);
+      return isLabsFeatureOn(id as never);
+    }, fakeFeature.id);
+  expect(await featureOn()).toBe(true);
+
+  await page.goto("/?lesson=handoff-modes");
+  const lesson = page.getByTestId("tour-card");
+  await expect(lesson).toBeVisible();
+  expect(await featureOn()).toBe(false);
+  await page.evaluate(async () => {
+    const { tourStore }: typeof import("../../src/ui/tours/tourStore") =
+      await import(/* @vite-ignore */ "/src/ui/tours/tourStore.ts" as string);
+    tourStore.getState().exit();
+  });
+  await expect(lesson).toHaveCount(0);
+  expect(await featureOn()).toBe(true);
+});
