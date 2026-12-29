@@ -185,7 +185,7 @@ test("keeps handoff radius editing in Constraints", async ({ page }) => {
 
   await mode.getByRole("button", { name: "Auto" }).click();
   await expect(chip).toHaveClass(/handoff-radius-chip--auto/);
-  await expect(radiusInput).toBeDisabled();
+  await expect(radiusInput).toBeEnabled();
 
   const generate = page.getByRole("button", { name: "Generate constraints" });
   await expect(generate).toBeEnabled();

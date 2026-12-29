@@ -598,6 +598,71 @@ describe("auto velocity sync", () => {
     stop();
   });
 
+  it.each(["before", "during"])(
+    "holds the result back while a value is being typed, started %s the solve",
+    async (moment) => {
+      const store = await initializedStore(exampleWorkspace(true));
+      const status = createAutoVelocityStore();
+      const gated = gatedRequest();
+      const request = vi.fn(
+        moment === "during" ? gated.request : requestAutoRadiiAndCaps,
+      );
+      const stop = startAutomaticConstraintSync({
+        projects: store,
+        status,
+        request,
+        delayMs: syncDelayMs,
+      });
+      try {
+        if (moment === "before") status.getState().setHeld(true);
+        moveSecondAnchor(store, 3.2);
+        if (moment === "during") {
+          await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+          status.getState().setHeld(true);
+          gated.release();
+        }
+        const typed = activeDocument(store)!.path;
+        await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+        await waitForIdle(status);
+        expect(activeDocument(store)!.path).toBe(typed);
+
+        status.getState().setHeld(false);
+        expect(activeDocument(store)!.path).not.toBe(typed);
+        expect(
+          autoVelocityRefreshRequest(
+            activeDocument(store)!.path,
+            activeDocument(store)!.config,
+          )?.stale,
+        ).toBe(false);
+      } finally {
+        stop();
+      }
+    },
+  );
+
+  it("still updates when an edit that changes nothing follows", async () => {
+    const store = await initializedStore(exampleWorkspace(true));
+    const status = createAutoVelocityStore();
+    const stop = startAutomaticConstraintSync({
+      projects: store,
+      status,
+      delayMs: syncDelayMs,
+    });
+    try {
+      moveSecondAnchor(store, 3.2);
+      moveSecondAnchor(store, 3.2);
+      await waitForIdle(status);
+      expect(
+        autoVelocityRefreshRequest(
+          activeDocument(store)!.path,
+          activeDocument(store)!.config,
+        )?.stale,
+      ).toBe(false);
+    } finally {
+      stop();
+    }
+  });
+
   it("discards an in-flight result when Keep in Sync is disabled", async () => {
     const store = await initializedStore(exampleWorkspace(true));
     const status = createAutoVelocityStore();

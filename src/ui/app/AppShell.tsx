@@ -87,6 +87,7 @@ import {
 import { writeProjectFolder } from "./projectFolderExport";
 import { CommandPalette, ShortcutHelpDialog } from "./CommandPalette";
 import { useDialogFocusTrap } from "./useDialogFocusTrap";
+import { useValueBox } from "./useValueBox";
 import { StartCenter } from "./StartCenter";
 import { OfflineIndicator } from "./OfflineIndicator";
 import { registerOfflineApp } from "../../platform/offline";
@@ -2224,6 +2225,7 @@ export function AppShell() {
     ...toolCommands,
   ];
 
+  const valueBox = useValueBox();
   const handleShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (
       event.defaultPrevented ||
@@ -2260,6 +2262,7 @@ export function AppShell() {
         return false;
       }
       event.preventDefault();
+      if (scope === "global") valueBox.leave();
       executeCommand(matchingCommand);
       return true;
     };
@@ -2296,7 +2299,8 @@ export function AppShell() {
       return;
     }
 
-    if (showHome || runShortcut("editor")) {
+    const valueBoxInUse = valueBox.isInUse();
+    if (showHome || (!valueBoxInUse && runShortcut("editor"))) {
       return;
     }
 
@@ -2304,6 +2308,13 @@ export function AppShell() {
       event.preventDefault();
       setActiveTool("select");
       setCurveToolSession(null);
+      return;
+    }
+
+    if (valueBoxInUse) {
+      if (event.key === "Backspace") {
+        event.preventDefault();
+      }
       return;
     }
 

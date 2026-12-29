@@ -160,12 +160,12 @@ test("geometry buttons preserve inheritance, distance ownership and compact alig
     /--manual/,
   );
   await source.getByRole("button", { name: "Auto", exact: true }).click();
-  await expect(distance).toBeDisabled();
+  await expect(distance).toBeEnabled();
   await expect(progress).toBeEnabled();
   await reset.click();
   await expect(radius).toHaveAttribute("aria-pressed", "true");
   await expect(reset).toHaveCount(0);
-  await expect(distance).toBeDisabled();
+  await expect(distance).toBeEnabled();
   await expect(page.getByTestId("handoff-radius-chip-1")).toHaveClass(/--auto/);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(progress).toHaveAttribute("aria-pressed", "true");

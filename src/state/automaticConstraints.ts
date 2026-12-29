@@ -168,7 +168,9 @@ export function startAutomaticConstraintSync(
   let timer: ReturnType<typeof setTimeout> | null = null;
   let nextToken = 1;
   let currentToken = 0;
+  let waiting: (() => void) | null = null;
   let disposed = false;
+  const outdatedPathIds = new Set<string>();
   const lastAppliedUnstampedTokens = new Map<string, string>();
   const pendingInitialGenerationPathIds = new Set<string>();
   let considered = captureProjectMutationOwnership(projects.getState());
@@ -186,6 +188,7 @@ export function startAutomaticConstraintSync(
   };
   const invalidate = () => {
     currentToken = nextToken++;
+    waiting = null;
     cancelTimer();
   };
 
@@ -202,42 +205,14 @@ export function startAutomaticConstraintSync(
 
     status.getState().setLastError(null);
     status.getState().setPhase("running", "sync");
-    let continueSync = false;
     request(candidate.path, candidate.config, candidate.refresh.settings)
       .then((result) => {
-        if (
-          disposed ||
-          result === supersededAutoVelocityProfile ||
-          candidate.token !== currentToken ||
-          !status.getState().autoSyncEnabled ||
-          !syncCandidateIsCurrent(projects, candidate)
-        ) {
-          return;
+        const apply = () => finish(candidate, result);
+        if (status.getState().held) {
+          waiting = apply;
+        } else {
+          apply();
         }
-
-        const nextRevision = candidate.ownership.revision + 1;
-        considered = {
-          projectId: candidate.ownership.projectId,
-          projectSessionId: candidate.ownership.projectSessionId,
-          revision: nextRevision,
-        };
-        const outcome = applySyncResult(projects, candidate, result);
-        if (outcome !== "applied") {
-          considered = captureProjectMutationOwnership(projects.getState());
-        }
-        if (
-          outcome !== "stale" &&
-          !candidate.refresh.hasGeneratedVelocityCaps
-        ) {
-          lastAppliedUnstampedTokens.set(
-            candidate.pathId,
-            unstampedRefreshToken(candidate),
-          );
-        }
-        if (outcome !== "stale" && candidate.initialGeneration) {
-          pendingInitialGenerationPathIds.delete(candidate.pathId);
-        }
-        continueSync = outcome !== "stale";
       })
       .catch((error: unknown) => {
         if (
@@ -245,6 +220,7 @@ export function startAutomaticConstraintSync(
           candidate.token === currentToken &&
           syncCandidateIsCurrent(projects, candidate)
         ) {
+          outdatedPathIds.delete(candidate.pathId);
           status
             .getState()
             .setLastError(
@@ -255,9 +231,47 @@ export function startAutomaticConstraintSync(
       .finally(() => {
         if (candidate.token === currentToken) {
           settle();
-          if (continueSync) evaluate(true);
         }
       });
+  };
+
+  const finish = (
+    candidate: SyncCandidate,
+    result: Awaited<ReturnType<typeof request>>,
+  ) => {
+    if (
+      disposed ||
+      result === supersededAutoVelocityProfile ||
+      candidate.token !== currentToken ||
+      !status.getState().autoSyncEnabled ||
+      !syncCandidateIsCurrent(projects, candidate)
+    ) {
+      return;
+    }
+    const nextRevision = candidate.ownership.revision + 1;
+    considered = {
+      projectId: candidate.ownership.projectId,
+      projectSessionId: candidate.ownership.projectSessionId,
+      revision: nextRevision,
+    };
+    const outcome = applySyncResult(projects, candidate, result);
+    if (outcome !== "applied") {
+      considered = captureProjectMutationOwnership(projects.getState());
+    }
+    if (outcome !== "stale" && !candidate.refresh.hasGeneratedVelocityCaps) {
+      lastAppliedUnstampedTokens.set(
+        candidate.pathId,
+        unstampedRefreshToken(candidate),
+      );
+    }
+    if (outcome !== "stale" && candidate.initialGeneration) {
+      pendingInitialGenerationPathIds.delete(candidate.pathId);
+    }
+    settle();
+    if (outcome !== "stale") {
+      outdatedPathIds.delete(candidate.pathId);
+      evaluate(true);
+    }
   };
 
   const evaluate = (force = false) => {
@@ -278,6 +292,7 @@ export function startAutomaticConstraintSync(
     const statusState = status.getState();
     if (!statusState.autoSyncEnabled || statusState.runSource === "manual") {
       invalidate();
+      outdatedPathIds.clear();
       settle();
       return;
     }
@@ -321,17 +336,22 @@ export function startAutomaticConstraintSync(
       ) {
         pendingInitialGenerationPathIds.delete(candidate.path_id);
       }
+      if (!candidateRefresh?.stale || candidateRefresh.signature === null) {
+        continue;
+      }
       if (
-        candidateRefresh?.stale &&
-        candidateRefresh.signature !== null &&
-        (initialGeneration ||
-          (previousPath &&
-            autoVelocityInputsChanged(
-              previousPath.path,
-              ownership.previousProject.config,
-              candidate.path,
-              state.project.config,
-            ))) &&
+        previousPath &&
+        autoVelocityInputsChanged(
+          previousPath.path,
+          ownership.previousProject.config,
+          candidate.path,
+          state.project.config,
+        )
+      ) {
+        outdatedPathIds.add(candidate.path_id);
+      }
+      if (
+        (initialGeneration || outdatedPathIds.has(candidate.path_id)) &&
         (candidateRefresh.hasGeneratedVelocityCaps ||
           initialGeneration ||
           lastAppliedUnstampedTokens.get(candidate.path_id) !==
@@ -377,6 +397,7 @@ export function startAutomaticConstraintSync(
     if (state.projectSessionId !== session) {
       session = state.projectSessionId;
       lastAppliedUnstampedTokens.clear();
+      outdatedPathIds.clear();
       pendingInitialGenerationPathIds.clear();
       status.getState().reset();
       invalidate();
@@ -395,6 +416,10 @@ export function startAutomaticConstraintSync(
     runSource = state.runSource;
     if (toggleChanged || manualChanged) {
       evaluate(true);
+    } else if (waiting && !state.held) {
+      const apply = waiting;
+      waiting = null;
+      apply();
     }
   });
 

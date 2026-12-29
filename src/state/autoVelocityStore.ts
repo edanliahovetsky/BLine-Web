@@ -14,12 +14,14 @@ export interface AutoVelocityState {
   runSource: AutoVelocityRunSource | null;
   /** False once the user turns off keeping generated constraints in sync. */
   autoSyncEnabled: boolean;
+  held: boolean;
   lastError: string | null;
   setPhase(
     phase: AutoVelocityPhase,
     source?: AutoVelocityRunSource | null,
   ): void;
   setAutoSyncEnabled(enabled: boolean): void;
+  setHeld(held: boolean): void;
   setLastError(message: string | null): void;
   reset(): void;
 }
@@ -41,6 +43,7 @@ export function createAutoVelocityStore(
     phase: "idle",
     runSource: null,
     autoSyncEnabled: options.initialAutoSyncEnabled ?? true,
+    held: false,
     lastError: null,
     setPhase(phase, source = null) {
       const runSource = phase === "idle" ? null : source;
@@ -54,6 +57,11 @@ export function createAutoVelocityStore(
       }
       options.onAutoSyncChange?.(enabled);
       set({ autoSyncEnabled: enabled });
+    },
+    setHeld(held) {
+      if (get().held !== held) {
+        set({ held });
+      }
     },
     setLastError(message) {
       if (get().lastError !== message) {

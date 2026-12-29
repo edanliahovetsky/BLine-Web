@@ -123,11 +123,13 @@ export function ElementHandoffControls({
   config,
   chip,
   disabled = false,
+  valueLocked = false,
 }: {
   path: PathModel;
   config: CanonicalProjectConfig;
   chip: AnchorHandoffRadius | null;
   disabled?: boolean;
+  valueLocked?: boolean;
 }) {
   if (!chip || chip.inert) return null;
   const target = handoffTarget(path, chip.elementIndex);
@@ -150,6 +152,7 @@ export function ElementHandoffControls({
     <div
       className="handoff-controls"
       data-testid="handoff-radius-detail"
+      data-editing-panel="constraints"
       data-tour="element-handoff"
     >
       <AutoVelocityModeControl
@@ -165,7 +168,7 @@ export function ElementHandoffControls({
             value={chip.effectiveValueMeters}
             step={0.05}
             min={0}
-            disabled={disabled || chip.state === "auto"}
+            disabled={valueLocked}
             onChange={(value) => {
               if (value !== null) updateDistance("manual", value);
             }}
