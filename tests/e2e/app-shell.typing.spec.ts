@@ -223,7 +223,7 @@ test("leaves an Auto value alone when its box is only visited", async ({
     await tile.click();
     const auto = group.getByRole("button", { name: "Auto", exact: true });
     await expect(auto).toHaveAttribute("aria-pressed", "true");
-    for (const leave of ["Tab", "Escape"]) {
+    for (const leave of ["Tab", "Escape", "Enter"]) {
       await box(page, label).click();
       await page.keyboard.press(leave);
       await expect(auto).toHaveAttribute("aria-pressed", "true");
@@ -231,56 +231,174 @@ test("leaves an Auto value alone when its box is only visited", async ({
   }
 });
 
-const panels: {
-  name: string;
-  open(page: Page): Promise<void>;
-  panel(page: Page): Locator;
-}[] = [
+for (const { name, open, field } of [
   {
-    name: "a point's properties",
-    open: (page) => row(page, 1).click(),
-    panel: (page) => page.getByTestId("property-editor"),
-  },
-  {
-    name: "a handoff",
-    open: selectPointThenConstraints,
-    panel: (page) => page.getByTestId("handoff-radius-detail"),
+    name: "a point's X",
+    open: (page: Page) => row(page, 1).click(),
+    field: (page: Page) => box(page, "X (m)"),
   },
   {
     name: "a speed limit",
-    open: async (page) => {
+    open: async (page: Page) => {
       await openConstraintsTab(page);
       await speed(page, 1).click();
     },
-    panel: (page) => page.getByTestId("ranged-constraint-row-2"),
+    field: (page: Page) => box(page, "Constraint 2 value"),
   },
-];
-
-for (const { name, open, panel } of panels) {
-  test(`never deletes or switches tools after a click in the panel for ${name} @webkit-canvas`, async ({
+]) {
+  test(`ignores keys after a click on the switched-off box of ${name} @webkit-canvas`, async ({
     page,
   }) => {
     await gotoSampleEditor(page);
     await open(page);
-    const { types } = await contents(page);
-    const left = await requiredBox(panel(page));
-    for (const share of [0.02, 0.25, 0.5, 0.65]) {
-      await page.mouse.click(
-        left.x + left.width * share,
-        left.y + left.height / 2,
-      );
-      for (const key of ["Escape", "4", "Backspace", "Delete"]) {
-        await page.keyboard.press(key);
-      }
-      await expect(panel(page)).toBeVisible();
-      expect((await contents(page)).types).toEqual(types);
-      await expect(tool(page, "Select")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+    const before = await contents(page);
+    await field(page).evaluate((input: HTMLInputElement) => {
+      input.disabled = true;
+    });
+    const { x, y, width, height } = await requiredBox(field(page));
+    await page.mouse.click(x + width / 3, y + height / 2);
+    for (const key of ["4", "Backspace", "Delete", "ArrowUp"]) {
+      await page.keyboard.press(key);
     }
+    expect(await contents(page)).toEqual(before);
+    await expect(tool(page, "Select")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test(`gives the shortcuts back after typing ${name} and pressing Enter @webkit-canvas`, async ({
+    page,
+  }) => {
+    await gotoSampleEditor(page);
+    await open(page);
+    await field(page).click();
+    await typeLikeAPerson(page, "2.45");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("4");
+    await expect(tool(page, "Event")).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("v");
+    await expect(tool(page, "Select")).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Shift+?");
+    const help = page.getByRole("dialog");
+    await expect(help).toBeVisible();
+    await help.getByRole("button", { name: /close/i }).click();
+    await expect(help).toHaveCount(0);
   });
 }
+
+test("moves the point and the selection by key after typing X and pressing Enter", async ({
+  page,
+}) => {
+  await gotoSampleEditor(page);
+  await row(page, 1).click();
+  const x = box(page, "X (m)");
+  await x.click();
+  await typeLikeAPerson(page, "2.45");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await expect(x).toHaveValue("2.45");
+  await page.keyboard.press("]");
+  await expect(row(page, 2)).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("[");
+  await expect(row(page, 1)).toHaveAttribute("aria-pressed", "true");
+});
+
+const limitStatus = (page: Page) =>
+  page
+    .getByTestId("constraint-card-max_velocity_meters_per_sec")
+    .getByRole("status");
+
+async function typeSpeed(page: Page, index: number, text: string) {
+  await speed(page, index).click();
+  await box(page, `Constraint ${index + 1} value`).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(text, { delay: 180 });
+}
+
+for (const pause of [0, 1_000]) {
+  test(`leaves the box when another limit is clicked after ${pause} ms @webkit-canvas`, async ({
+    page,
+  }) => {
+    await gotoSampleEditor(page);
+    await openConstraintsTab(page);
+    await typeSpeed(page, 1, "2.4");
+    await page.waitForTimeout(pause);
+    await speed(page, 0).click();
+    const first = box(page, "Constraint 1 value");
+    await expect(first).toHaveValue("2.25");
+    await expect(first).not.toBeFocused();
+    await expect(limitStatus(page)).toHaveText("Up to date");
+
+    await first.click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Backspace");
+    await expect(speed(page, 0)).toContainText("2.2 m/s");
+    await expect(speed(page, 1)).toContainText("2.4 m/s");
+
+    await speed(page, 1).click();
+    await page.keyboard.press("Delete");
+    await expect(speed(page, 1)).toHaveCount(0);
+    await expect(speed(page, 0)).toContainText("2.2 m/s");
+  });
+}
+
+test("regenerates when the last key leaves the number as it was", async ({
+  page,
+}) => {
+  await gotoSampleEditor(page);
+  await openConstraintsTab(page);
+  for (const [first, rest] of [
+    ["3", ".0"],
+    ["2.50", ""],
+  ]) {
+    await typeSpeed(page, 1, first);
+    await page.waitForTimeout(rest ? 900 : 0);
+    await page.keyboard.type(rest, { delay: 180 });
+    await page.keyboard.press("Enter");
+    await expect(limitStatus(page)).toHaveText("Up to date");
+  }
+});
+
+for (const leaving of ["saving", "reloading"]) {
+  test(`keeps current automatic limits when ${leaving} from inside a box`, async ({
+    page,
+  }) => {
+    await gotoSampleEditor(page);
+    await openConstraintsTab(page);
+    await typeSpeed(page, 1, "1.2");
+    await page.waitForTimeout(1_500);
+    if (leaving === "saving") {
+      await page.keyboard.press("ControlOrMeta+s");
+      await expect(limitStatus(page)).toHaveText("Up to date");
+      await page.keyboard.press("Backspace");
+      await expect(speed(page, 1)).toContainText("1.2 m/s");
+      await page.waitForTimeout(500);
+    }
+    await page.reload();
+    await openConstraintsTab(page);
+    await expect(speed(page, 1)).toContainText("1.2 m/s");
+    await expect(limitStatus(page)).toHaveText("Up to date");
+  });
+}
+
+test("gives the shortcuts back once the box is gone", async ({ page }) => {
+  await gotoSampleEditor(page);
+  const usesEventTool = async () => {
+    await page.keyboard.press("4");
+    await expect(tool(page, "Event")).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("v");
+  };
+  await row(page, 1).click();
+  await box(page, "X (m)").click();
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(box(page, "X (m)")).toHaveCount(0);
+  await usesEventTool();
+  await page.keyboard.press("ControlOrMeta+b");
+
+  await openConstraintsTab(page);
+  await typeSpeed(page, 1, "2.4");
+  await page.getByRole("button", { name: "Delete constraint 2" }).click();
+  await expect(speed(page, 1)).toHaveCount(0);
+  await usesEventTool();
+});
 
 test("still deletes and switches tools after a click on the field or a row @webkit-canvas", async ({
   page,

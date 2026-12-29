@@ -87,7 +87,7 @@ import {
 import { writeProjectFolder } from "./projectFolderExport";
 import { CommandPalette, ShortcutHelpDialog } from "./CommandPalette";
 import { useDialogFocusTrap } from "./useDialogFocusTrap";
-import { useEditingPanel } from "./useEditingPanel";
+import { useValueBox } from "./useValueBox";
 import { StartCenter } from "./StartCenter";
 import { OfflineIndicator } from "./OfflineIndicator";
 import { registerOfflineApp } from "../../platform/offline";
@@ -2225,7 +2225,7 @@ export function AppShell() {
     ...toolCommands,
   ];
 
-  const inEditingPanel = useEditingPanel();
+  const valueBox = useValueBox();
   const handleShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (
       event.defaultPrevented ||
@@ -2262,6 +2262,7 @@ export function AppShell() {
         return false;
       }
       event.preventDefault();
+      if (scope === "global") valueBox.leave();
       executeCommand(matchingCommand);
       return true;
     };
@@ -2298,8 +2299,8 @@ export function AppShell() {
       return;
     }
 
-    const typingInPanel = inEditingPanel.current;
-    if (showHome || (!typingInPanel && runShortcut("editor"))) {
+    const valueBoxInUse = valueBox.isInUse();
+    if (showHome || (!valueBoxInUse && runShortcut("editor"))) {
       return;
     }
 
@@ -2310,7 +2311,7 @@ export function AppShell() {
       return;
     }
 
-    if (typingInPanel) {
+    if (valueBoxInUse) {
       if (event.key === "Backspace") {
         event.preventDefault();
       }

@@ -1428,6 +1428,7 @@ async function heading(page: Page, title: string) {
 
 async function setNumber(page: Page, label: string, value: string) {
   const input = page.getByLabel(label, { exact: true });
+  await input.fill("");
   await input.fill(value);
   await input.press("Enter");
 }

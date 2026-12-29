@@ -599,7 +599,7 @@ describe("auto velocity sync", () => {
   });
 
   it.each(["before", "during"])(
-    "waits for a value being typed %s the solve, then runs once",
+    "holds the result back while a value is being typed, started %s the solve",
     async (moment) => {
       const store = await initializedStore(exampleWorkspace(true));
       const status = createAutoVelocityStore();
@@ -622,14 +622,12 @@ describe("auto velocity sync", () => {
           gated.release();
         }
         const typed = activeDocument(store)!.path;
+        await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
         await waitForIdle(status);
-        await new Promise((resolve) => setTimeout(resolve, syncDelayMs * 3));
         expect(activeDocument(store)!.path).toBe(typed);
-        request.mockClear();
 
         status.getState().setHeld(false);
-        await waitForIdle(status);
-        expect(request).toHaveBeenCalledOnce();
+        expect(activeDocument(store)!.path).not.toBe(typed);
         expect(
           autoVelocityRefreshRequest(
             activeDocument(store)!.path,
@@ -641,6 +639,29 @@ describe("auto velocity sync", () => {
       }
     },
   );
+
+  it("still updates when an edit that changes nothing follows", async () => {
+    const store = await initializedStore(exampleWorkspace(true));
+    const status = createAutoVelocityStore();
+    const stop = startAutomaticConstraintSync({
+      projects: store,
+      status,
+      delayMs: syncDelayMs,
+    });
+    try {
+      moveSecondAnchor(store, 3.2);
+      moveSecondAnchor(store, 3.2);
+      await waitForIdle(status);
+      expect(
+        autoVelocityRefreshRequest(
+          activeDocument(store)!.path,
+          activeDocument(store)!.config,
+        )?.stale,
+      ).toBe(false);
+    } finally {
+      stop();
+    }
+  });
 
   it("discards an in-flight result when Keep in Sync is disabled", async () => {
     const store = await initializedStore(exampleWorkspace(true));
