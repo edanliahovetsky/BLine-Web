@@ -6,6 +6,8 @@ import {
 } from "../../core/model/eventKeys";
 import { ProtrusionEventKeys } from "./ProtrusionEventKeys";
 import { EventTriggerSettings } from "./EventTriggerSettings";
+import { LabsSettings } from "./LabsSettings";
+import { labsFeatures } from "../../labs/features";
 import {
   createContext,
   useContext,
@@ -50,6 +52,7 @@ const configSections = [
   { id: "field", label: "Field" },
   { id: "optimizer", label: "Generator" },
   { id: "event-triggers", label: "Event Triggers" },
+  { id: "labs", label: "Labs" },
 ] as const;
 
 export type ConfigSectionId = (typeof configSections)[number]["id"];
@@ -322,6 +325,7 @@ export function ProjectConfigDialog({
           <div className="config-dialog__body" inert={saving}>
             <SettingsNav
               activeSection={activeSection}
+              showLabs={!lessonMode && labsFeatures.length > 0}
               onSectionChange={(section) => {
                 setActiveSection(section);
                 contentRef.current?.scrollTo({ top: 0 });
@@ -414,22 +418,35 @@ export function ProjectConfigDialog({
                   setDraft={setDraft}
                 />
               ) : null}
+              {activeSection === "labs" ? <LabsSettings /> : null}
             </div>
           </div>
 
           {!walkthrough && (
             <footer className="config-dialog__footer">
-              <button type="button" disabled={saving} onClick={onCancel}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="primary-action"
-                disabled={!isDirty || fieldUploading || saving}
-                onClick={saveDraft}
-              >
-                {saving ? "Saving…" : "Save"}
-              </button>
+              {activeSection === "labs" && !isDirty ? (
+                <button
+                  type="button"
+                  className="primary-action config-dialog__done"
+                  onClick={onCancel}
+                >
+                  Done
+                </button>
+              ) : (
+                <>
+                  <button type="button" disabled={saving} onClick={onCancel}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-action"
+                    disabled={!isDirty || fieldUploading || saving}
+                    onClick={saveDraft}
+                  >
+                    {saving ? "Saving…" : "Save"}
+                  </button>
+                </>
+              )}
             </footer>
           )}
         </form>
@@ -445,10 +462,12 @@ type KinematicKey = Exclude<
 
 function SettingsNav({
   activeSection,
+  showLabs,
   onSectionChange,
   readOnly = false,
 }: {
   activeSection: ConfigSectionId;
+  showLabs: boolean;
   onSectionChange(section: ConfigSectionId): void;
   readOnly?: boolean;
 }) {
@@ -458,23 +477,23 @@ function SettingsNav({
       aria-label="Settings sections"
       data-tour="settings-nav"
     >
-      {configSections.map((section) => (
-        <button
-          key={section.id}
-          type="button"
-          disabled={readOnly}
-          data-tour={`settings-nav-${section.id}`}
-          className={
-            section.id === activeSection
-              ? "config-dialog__nav-item is-active"
-              : "config-dialog__nav-item"
-          }
-          aria-current={section.id === activeSection ? "page" : undefined}
-          onClick={() => onSectionChange(section.id)}
-        >
-          {section.label}
-        </button>
-      ))}
+      {configSections
+        .filter((section) => section.id !== "labs" || showLabs)
+        .map((section) => (
+          <button
+            key={section.id}
+            type="button"
+            disabled={readOnly}
+            data-tour={`settings-nav-${section.id}`}
+            className={`config-dialog__nav-item${
+              section.id === "labs" ? " config-dialog__nav-item--labs" : ""
+            }${section.id === activeSection ? " is-active" : ""}`}
+            aria-current={section.id === activeSection ? "page" : undefined}
+            onClick={() => onSectionChange(section.id)}
+          >
+            {section.label}
+          </button>
+        ))}
     </nav>
   );
 }

@@ -30,6 +30,7 @@ export interface UserData {
   schema_version: typeof USER_DATA_SCHEMA_VERSION;
   editor_layout: EditorLayoutPreferences;
   completed_tour_ids: string[];
+  enabled_lab_ids: string[];
   automatic_generation: { keep_in_sync: boolean };
   project_views: Record<string, ProjectViewPreferences>;
   field_backgrounds: FieldBackgroundEntry[];
@@ -52,6 +53,7 @@ export const defaultUserData: UserData = {
     navigator_show_connections: true,
   },
   completed_tour_ids: [],
+  enabled_lab_ids: [],
   automatic_generation: { keep_in_sync: true },
   project_views: {},
   field_backgrounds: [],
@@ -147,6 +149,7 @@ export function migrateUserData(
       root?.completed_tour_ids,
       legacyTours,
     ),
+    enabled_lab_ids: preferStringArray(root?.enabled_lab_ids, []),
     automatic_generation: {
       keep_in_sync:
         booleanValue(automaticGeneration?.keep_in_sync) ??
