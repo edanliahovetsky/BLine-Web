@@ -59,6 +59,7 @@ import {
 } from "../../storage";
 import { ProjectImportOutcomeUncertainError } from "./types";
 import {
+  FieldFrameConversionError,
   ProjectImportCancelledError,
   ProjectImportValidationError,
 } from "./errors";
@@ -125,7 +126,8 @@ export class StorageProjectIoService implements ProjectIoService {
           );
           if (!current) await this.storage.setCurrentWorkspaceId(null);
           return current;
-        } catch {
+        } catch (error) {
+          if (error instanceof FieldFrameConversionError) throw error;
           await this.storage.setCurrentWorkspaceId(null);
         }
       }
@@ -706,10 +708,11 @@ export class StorageProjectIoService implements ProjectIoService {
       )?.version;
       const answer = await this.fieldFrameGate.ask(request);
       if (!answer) return null;
-      const { directoryPath } = await this.storage.convertToFieldCenter(
-        storageId,
-        answer,
-      );
+      const { directoryPath } = await this.storage
+        .convertToFieldCenter(storageId, answer)
+        .catch((cause: unknown) => {
+          throw new FieldFrameConversionError(request.sourceName, cause);
+        });
       this.convertedVersions.set(storageId, { version, answer });
       const opened = await open();
       this.fieldFrameGate.converted({

@@ -1,5 +1,6 @@
 import type { Project } from "../core/model/project";
 import {
+  FieldFrameConversionError,
   isProjectIoConflict,
   type CreateWorkspaceInput,
   type ProjectIoWorkspace,
@@ -355,23 +356,36 @@ export async function restoreAutosaveRecoveryJournal(
   io: ProjectRecoveryIo,
   journal: AutosaveRecoveryJournal,
 ): Promise<boolean> {
-  let workspace = await io.initialize();
+  let conversionError: FieldFrameConversionError | null = null;
+  let workspace: ProjectIoWorkspace | null = null;
+  try {
+    workspace = await io.initialize();
+  } catch (error) {
+    if (!(error instanceof FieldFrameConversionError)) throw error;
+    conversionError = error;
+  }
   await journal.ready?.();
   const recover = async (snapshot: ProjectRecoverySnapshot) => {
+    if (conversionError && snapshot.unstatedFieldFrame) return false;
     const readable = await inFieldCenter(io, snapshot);
     if (!readable) return false;
     workspace = await restoreAutosaveRecoverySnapshot(io, workspace, readable);
     return true;
   };
+  const restored = await restoreOutstanding(journal, recover);
+  if (conversionError) throw conversionError;
+  return restored;
+}
+
+async function restoreOutstanding(
+  journal: AutosaveRecoveryJournal,
+  recover: (snapshot: ProjectRecoverySnapshot) => Promise<boolean>,
+): Promise<boolean> {
   if (journal.recoverOutstanding) {
     return (await journal.recoverOutstanding(recover)) > 0;
   }
   const snapshot = journal.read();
-  if (!snapshot?.project) {
-    return false;
-  }
-
-  if (!(await recover(snapshot))) return false;
+  if (!snapshot?.project || !(await recover(snapshot))) return false;
   journal.clear();
   return true;
 }

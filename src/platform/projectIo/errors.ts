@@ -11,6 +11,15 @@ export class ProjectImportCancelledError extends Error {
   }
 }
 
+export class FieldFrameConversionError extends Error {
+  override name = "FieldFrameConversionError";
+
+  constructor(projectName: string, cause: unknown) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    super(`“${projectName}” wasn’t converted. ${reason}`, { cause });
+  }
+}
+
 export function isRejectedProjectImport(error: unknown): boolean {
   return (
     error instanceof Error &&

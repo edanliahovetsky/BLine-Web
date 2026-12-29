@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { FieldFrameAnswer } from "../../../src/core/io/fieldFrame";
 import { markOnly } from "../../../src/core/io/fieldFrameFiles";
 import { autoVelocityStatusForPath } from "../../../src/core/constraints/autoVelocityApply";
-import type { Project } from "../../../src/core/model/project";
+import { createProject, type Project } from "../../../src/core/model/project";
 import type { PathElementEdit } from "../../../src/core/model/projectPathEdits";
 import {
   browserWebCapabilities,
@@ -101,6 +101,38 @@ describe("opening projects saved by v1.0.0", () => {
     expect(storage.getItem(recordKey)).toBe(browserStorage[recordKey]);
     await expect(io.exportOriginalProject(summary.id)).resolves.toBeNull();
   });
+
+  it.each(["bline-web:original:", "bline-web:workspace:"])(
+    "says so and keeps the project as it was when there is no room to write %s",
+    async (fullFor) => {
+      const storage = savedByV1();
+      storage.setItem(
+        recordKey.replace(":workspace:", ":original:"),
+        "kept from an earlier conversion",
+      );
+      const before = storedEntries(storage);
+      const write = storage.setItem.bind(storage);
+      const full = vi
+        .spyOn(storage, "setItem")
+        .mockImplementation((key, value) => {
+          if (key.startsWith(fullFor) && value.startsWith("{")) {
+            throw new DOMException("Full", "QuotaExceededError");
+          }
+          write(key, value);
+        });
+      const gate = new ScriptedGate(fromBlueCorner);
+
+      await expect(service(storage, gate).initialize()).rejects.toThrow(
+        "“Sample Project” wasn’t converted. This browser’s storage is full.",
+      );
+      expect(new Map(storedEntries(storage))).toEqual(new Map(before));
+      expect(gate.conversions).toEqual([]);
+
+      full.mockRestore();
+      const opened = await service(storage, gate).initialize();
+      expect(anchors(opened?.project)).toEqual(convertedAnchors);
+    },
+  );
 
   it("refuses to open the project when there is nobody to ask", async () => {
     const storage = savedByV1();
@@ -304,6 +336,37 @@ describe("unsaved edits left behind by v1.0.0", () => {
 
     expect(storage.getItem(journalKey)).toBe(saved);
     expect(storage.getItem(recordKey)).toBe(browserStorage[recordKey]);
+  });
+
+  it("keeps them, and still restores other projects, when converting fails", async () => {
+    const storage = savedByV1();
+    await unsavedEdits(storage);
+    const saved = storage.getItem(journalKey);
+    const recovery = journal(storage);
+    await recovery.ready?.();
+    recovery.write({
+      project: createProject({ project_id: "other", display_name: "Other" }),
+    });
+    const write = storage.setItem.bind(storage);
+    vi.spyOn(storage, "setItem").mockImplementation((key, value) => {
+      if (key.startsWith("bline-web:original:")) {
+        throw new DOMException("Full", "QuotaExceededError");
+      }
+      write(key, value);
+    });
+    const gate = new ScriptedGate(fromBlueCorner);
+    const io = service(storage, gate);
+
+    await expect(restoreAutosaveRecoveryJournal(io, recovery)).rejects.toThrow(
+      "“Sample Project” wasn’t converted.",
+    );
+
+    expect(gate.requests).toHaveLength(1);
+    expect(storage.getItem(journalKey)).toBe(saved);
+    expect(storage.getItem(recordKey)).toBe(browserStorage[recordKey]);
+    expect(
+      (await io.listWorkspaces()).map(({ displayName }) => displayName),
+    ).toContain("Other (Recovered)");
   });
 });
 
@@ -518,6 +581,13 @@ function savedByV1(): MemoryStorage {
     storage.setItem(key, value);
   }
   return storage;
+}
+
+function storedEntries(storage: MemoryStorage): [string, string | null][] {
+  return Array.from({ length: storage.length }, (_, index) => {
+    const key = storage.key(index)!;
+    return [key, storage.getItem(key)];
+  });
 }
 
 function fixture(name: string): string {

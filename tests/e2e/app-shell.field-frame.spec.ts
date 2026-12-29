@@ -106,6 +106,42 @@ test("leaves a project alone when the user picks Not now", async ({ page }) => {
   ).toBe(browserStorage[recordKey]);
 });
 
+test("says so when the browser has no room to convert, then converts once it does", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("bline-web:original:") && !sessionStorage.room) {
+        throw new DOMException("Full", "QuotaExceededError");
+      }
+      write.call(this, key, value);
+    };
+  });
+  await openWithSavedProject(page);
+  const convert = async () => {
+    await question(page)
+      .getByRole("radio", { name: /The blue corner/ })
+      .check();
+    await question(page).getByRole("button", { name: "Convert paths" }).click();
+  };
+  await convert();
+
+  await expect(page.getByRole("alert")).toHaveText(
+    "“Sample Project” wasn’t converted. This browser’s storage is full. Delete a project you don’t need, then open this one again.",
+  );
+  await expect(question(page)).toHaveCount(0);
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), recordKey),
+  ).toBe(browserStorage[recordKey]);
+
+  await page.evaluate(() => sessionStorage.setItem("room", "1"));
+  await page.getByRole("button", { name: /Sample Project/ }).click();
+  await convert();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect.poll(() => anchors(page)).toEqual(converted);
+});
+
 test("undo after an edit stops at the converted path", async ({ page }) => {
   await openWithSavedProject(page);
   await question(page)

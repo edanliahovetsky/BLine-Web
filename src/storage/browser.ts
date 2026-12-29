@@ -462,11 +462,35 @@ export class BrowserStorage
           version: createBrowserVersion(updatedAt),
           updatedAt,
         };
-        this.storage.setItem(this.originalKey(storageId), original);
-        this.storage.setItem(key, JSON.stringify(converted));
+        this.replaceKeepingOriginal(storageId, key, original, converted);
       }
       return { directoryPath: null };
     });
+  }
+
+  private replaceKeepingOriginal(
+    storageId: string,
+    key: string,
+    original: string,
+    converted: object,
+  ): void {
+    const originalKey = this.originalKey(storageId);
+    const earlierOriginal = this.storage.getItem(originalKey);
+    try {
+      this.storage.setItem(originalKey, original);
+      this.storage.setItem(key, JSON.stringify(converted));
+    } catch (error) {
+      this.storage.removeItem(originalKey);
+      if (earlierOriginal !== null) {
+        this.storage.setItem(originalKey, earlierOriginal);
+      }
+      throw isStorageFull(error)
+        ? new Error(
+            "This browser’s storage is full. Delete a project you don’t need, then open this one again.",
+            { cause: error },
+          )
+        : error;
+    }
   }
 
   async readOriginalProject(
@@ -965,7 +989,7 @@ export class BrowserStorage
     }
     return this.projectMutationLock.request(
       this.projectMutationLockName,
-      callback,
+      async () => callback(),
     );
   }
 
@@ -990,6 +1014,10 @@ export class BrowserStorage
 
     return this.fieldAssetDbPromise;
   }
+}
+
+function isStorageFull(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "QuotaExceededError";
 }
 
 function defaultProjectMutationLock(): BrowserProjectMutationLock | null {
