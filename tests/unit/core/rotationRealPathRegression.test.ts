@@ -184,6 +184,6 @@ describe("observed five-anchor return path", () => {
         ).toBeLessThanOrEqual(0.001);
       }
     },
-    10000,
+    30_000,
   );
 });

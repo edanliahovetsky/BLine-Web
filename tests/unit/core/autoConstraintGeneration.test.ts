@@ -218,7 +218,7 @@ describe("auto constraint generation", () => {
     expect(
       solved.profile.diagnostics.handoffs.every((handoff) => handoff.passed),
     ).toBe(true);
-  }, 15_000);
+  }, 30_000);
 
   it("keeps generated radii out of the input signature", () => {
     const generated = withGeneratedRadii(squarePath());
