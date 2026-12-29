@@ -731,7 +731,7 @@ test("slides an event and creates the requested key on a different segment @webk
   ]);
   expect(elements[3]).toMatchObject({
     lib_key: "stopIntake",
-    t_ratio: expect.closeTo(0.6, 5),
+    t_ratio: 0.6,
   });
   await playAndInspect(page);
   await finish(page);
@@ -1433,6 +1433,7 @@ async function heading(page: Page, title: string) {
 
 async function setNumber(page: Page, label: string, value: string) {
   const input = page.getByLabel(label, { exact: true });
+  await input.fill("");
   await input.fill(value);
   await input.press("Enter");
 }

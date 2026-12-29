@@ -143,6 +143,9 @@ test("clicking through a converted heading leaves it exact, and typing one round
   await heading.click();
   await heading.press("Enter");
   expect(await firstHeading(page)).toBe(0.7854 + 3.14159 - 2 * Math.PI);
+  await page.getByLabel("Y (m)").click();
+  await heading.click();
+  expect((await anchors(page))[0]).toEqual([2.57, 1.535]);
 
   await heading.fill("60");
   await heading.press("Enter");
