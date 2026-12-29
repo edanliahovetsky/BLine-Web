@@ -370,6 +370,49 @@ describe("desktop autos folders saved by v1.0.0", () => {
     expect(JSON.parse(folder.text("project.json")).schema_version).toBe(2);
   });
 
+  it("converts linked targets again after a wrong answer is undone the way the notice says", async () => {
+    const originals = JSON.parse(fixture("folder.json", "v0.1.0-alpha.12")) as {
+      relativePath: string;
+      text: string;
+    }[];
+    const folder = new DesktopFolder(structuredClone(originals));
+    const open = async (answer: FieldFrameAnswer) => {
+      const gate = new ScriptedGate(answer);
+      const io = createProjectIoService(tauriCapabilities, {
+        tauri: { invoke: folder.invoke },
+        fieldFrameGate: gate,
+      });
+      let workspace = (await io.initialize())!;
+      const migration = workspace.legacyMigration;
+      if (migration) {
+        ({ workspace } = await io.prepareLegacyProjectMigration(
+          workspace,
+          migration,
+        ));
+        await io.completeLegacyProjectMigration(workspace, migration);
+      }
+      return { gate, workspace };
+    };
+    await open({ frame: "field-center" });
+    expect(JSON.parse(folder.text("project.json")).schema_version).toBe(2);
+
+    folder.delete("project.json");
+    folder.copyIn(originals);
+    const { workspace } = await open(fromBlueCorner);
+
+    expect(workspace.persistenceDamage).toBeFalsy();
+    expect(anchors(workspace.project)?.[0].slice(0, 2)).toEqual([7, 2]);
+    expect(workspace.project.linked_targets).toMatchObject([
+      { x_meters: 4.14655, y_meters: -2.50821 },
+      { x_meters: 0.77, y_meters: 0.785 },
+    ]);
+    const reopened = await open(fromBlueCorner);
+    expect(reopened.gate.requests).toEqual([]);
+    expect(reopened.workspace.project.linked_targets).toEqual(
+      workspace.project.linked_targets,
+    );
+  });
+
   it("leaves the folder alone when the user picks Not now", async () => {
     const folder = new DesktopFolder(savedRecord().files);
     await expect(
@@ -716,9 +759,9 @@ function storedEntries(storage: MemoryStorage): [string, string | null][] {
   });
 }
 
-function fixture(name: string): string {
+function fixture(name: string, version = "v1.0.0"): string {
   return readFileSync(
-    new URL(`../../fixtures/field-frame/v1.0.0/${name}`, import.meta.url),
+    new URL(`../../fixtures/field-frame/${version}/${name}`, import.meta.url),
     "utf8",
   );
 }
@@ -814,6 +857,20 @@ class DesktopFolder {
 
   constructor(private files: { relativePath: string; text: string }[]) {}
 
+  delete(relativePath: string) {
+    this.files = this.files.filter(
+      (entry) => entry.relativePath !== relativePath,
+    );
+    this.version = `${this.version}+`;
+  }
+
+  copyIn(files: { relativePath: string; text: string }[]) {
+    for (const file of files) {
+      this.delete(file.relativePath);
+      this.files.push(file);
+    }
+  }
+
   text(relativePath: string): string {
     return (
       this.files.find((entry) => entry.relativePath === relativePath)?.text ??
@@ -832,33 +889,49 @@ class DesktopFolder {
       version: this.version,
       updatedAt: "2026-12-28T00:00:00.000Z",
     };
+    const stored = (legacy: boolean) =>
+      this.files
+        .filter((entry) => isLegacyFile(entry) === legacy)
+        .map(({ relativePath, text }) => ({ relativePath, contents: text }));
     if (command === "storage_read_project_files") {
       return {
         ...summary,
-        files: this.files.map(({ relativePath, text }) => ({
-          relativePath,
-          contents: text,
-        })),
-        legacyFiles: [],
+        files: stored(false),
+        legacyFiles: stored(true),
       } as T;
+    }
+    if (command === "storage_delete_legacy_project_files") {
+      this.files = this.files.filter((entry) => !isLegacyFile(entry));
+      this.version = `${this.version}+`;
+      return { ...summary, version: this.version } as T;
     }
     if (command === "storage_preserve_original_project_files") {
       this.changes.push(command);
       return "/team/autos/original-coordinates" as T;
     }
-    if (command === "storage_write_project_files") {
+    if (
+      command === "storage_write_project_files" ||
+      command === "storage_prepare_legacy_project_files"
+    ) {
       this.changes.push(command);
       const { files } = args as {
         files: { relativePath: string; contents: string }[];
       };
-      this.files = files.map(({ relativePath, contents }) => ({
-        relativePath,
-        text: contents,
-      }));
-      this.version = "v2";
+      this.files = [
+        ...files.map(({ relativePath, contents }) => ({
+          relativePath,
+          text: contents,
+        })),
+        ...this.files.filter(isLegacyFile),
+      ];
+      this.version = `${this.version}+`;
       return { ...summary, version: this.version } as T;
     }
     if (/recent|list/.test(command)) return [summary] as T;
     return summary as T;
   };
+}
+
+function isLegacyFile({ relativePath }: { relativePath: string }): boolean {
+  return relativePath.startsWith(".bline-web/");
 }

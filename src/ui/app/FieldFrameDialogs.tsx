@@ -245,7 +245,7 @@ export function FieldFrameNotice({
             {original.kind === "browser"
               ? "Download the original and unzip it if it’s a .zip. Import it from File > Import / Export, then choose again."
               : original.kind === "folder"
-                ? "Copy those files back over the project’s files, open the project again and choose again."
+                ? "Delete project.json from the project folder and copy those files back. Then open the project again and choose again."
                 : "Import the file again and choose again."}
           </p>
           <p>
