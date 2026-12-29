@@ -45,7 +45,7 @@ async function editorState(page: Page) {
       archive: await (await state.exportProjectArchive())!.text(),
       undo: history.undoStack.length,
       redo: history.redoStack.length,
-      labs: readUserData().enabled_lab_ids,
+      labs: readUserData().enabled_lab_ids ?? [],
     };
   });
 }
@@ -245,4 +245,45 @@ test("Labs works from the keyboard and fits small windows", async ({
   }
   await page.keyboard.press("Escape");
   await expect(dialogOf(page)).toHaveCount(0);
+});
+
+test("projects saved before Labs open when preferences cannot be written", async ({
+  page,
+}) => {
+  await registerLabs(page, []);
+  await gotoSampleEditor(page);
+  await savedProjects(page);
+  await editorState(page);
+  const saved = await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const opening = indexedDB.open("bline-web-user-field-assets");
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const reading = opening.result
+            .transaction("user-data")
+            .objectStore("user-data")
+            .get("global");
+          reading.onsuccess = () => {
+            opening.result.close();
+            resolve(reading.result.data);
+          };
+        };
+      }),
+  );
+  expect(saved).toHaveProperty("completed_tour_ids");
+  expect(saved).not.toHaveProperty("enabled_lab_ids");
+
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === "user-data") {
+        throw new DOMException("Storage is full", "QuotaExceededError");
+      }
+      return put.apply(this, args);
+    };
+  });
+  await page.reload();
+  await expect(page.getByTestId("path-stage")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

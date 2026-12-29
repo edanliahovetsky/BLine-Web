@@ -215,12 +215,13 @@ export function rememberCompletedTourIds(ids: readonly string[]): void {
 }
 
 export function rememberLabsFeature(id: string, on: boolean): string[] {
-  return updateUserData((current) => ({
-    ...current,
-    enabled_lab_ids: on
-      ? [...current.enabled_lab_ids, id]
-      : current.enabled_lab_ids.filter((enabledId) => enabledId !== id),
-  })).enabled_lab_ids;
+  const updated = updateUserData((current) => {
+    const others = (current.enabled_lab_ids ?? []).filter(
+      (enabledId) => enabledId !== id,
+    );
+    return { ...current, enabled_lab_ids: on ? [...others, id] : others };
+  });
+  return updated.enabled_lab_ids ?? [];
 }
 
 export function rememberAutomaticGenerationKeepInSync(enabled: boolean): void {

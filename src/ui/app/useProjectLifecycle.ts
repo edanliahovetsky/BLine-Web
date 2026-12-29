@@ -239,7 +239,7 @@ export function useProjectLifecycle({
           .getState()
           .setAutoSyncEnabled(userData.automatic_generation.keep_in_sync);
         tourStore.getState().hydrateCompleted(userData.completed_tour_ids);
-        hydrateLabs(userData.enabled_lab_ids);
+        hydrateLabs(userData.enabled_lab_ids ?? []);
         setFieldBackgrounds(userData.field_backgrounds);
         let recoveryError: unknown;
         if (autosaveRecoveryJournal) {

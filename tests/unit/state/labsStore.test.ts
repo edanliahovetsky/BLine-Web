@@ -34,7 +34,7 @@ async function openApp(browserStorage: Storage) {
   const userData = await initializeUserData(browserWebCapabilities, {
     browserStorage,
   });
-  hydrateLabs(userData.enabled_lab_ids);
+  hydrateLabs(userData.enabled_lab_ids ?? []);
 }
 
 function savedIds(storage: Storage): unknown {
@@ -77,6 +77,9 @@ describe("Labs choices", () => {
 
     setLabsFeature(alpha, false);
     await flushUserData();
+    expect(storage.getItem(BROWSER_USER_DATA_KEY)).not.toContain(
+      "enabled_lab_ids",
+    );
     await openApp(storage);
     expect(isLabsFeatureOn(alpha)).toBe(false);
   });
@@ -100,6 +103,21 @@ describe("Labs choices", () => {
 
     const reopened = await initializeUserData(tauriCapabilities, options);
     expect(reopened.enabled_lab_ids).toEqual(["alpha"]);
+  });
+
+  it("opens data saved before Labs without having to write", async () => {
+    const values = new Map([
+      [BROWSER_USER_DATA_KEY, JSON.stringify(defaultUserData)],
+    ]);
+    expect(values.get(BROWSER_USER_DATA_KEY)).not.toContain("enabled_lab_ids");
+    const fullStorage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: () => {
+        throw new DOMException("Storage is full", "QuotaExceededError");
+      },
+    };
+    await openApp(fullStorage);
+    expect(isLabsFeatureOn(alpha)).toBe(false);
   });
 
   it.each([

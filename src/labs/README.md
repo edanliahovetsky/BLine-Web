@@ -7,6 +7,7 @@ both from `src/state/labsStore.ts`.
 
 - A Labs feature never changes the path file format or how the robot drives.
 - When it is off, the app looks and works the same as before.
+- Hide it while a lesson is active, so it never covers what a lesson points at.
 - It either becomes a normal feature or gets removed. Do not reuse the id of a
   removed feature, because saved choices keep it.
 
