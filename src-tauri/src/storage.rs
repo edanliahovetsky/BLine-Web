@@ -1988,7 +1988,10 @@ mod tests {
         let copy = read_project_text_file_set(Path::new(&first)).unwrap();
         assert_eq!(copy.files, before.files);
         assert_eq!(copy.legacy_files, before.legacy_files);
-        assert_eq!(read_project_text_file_set(&dir).unwrap().version, before.version);
+        assert_eq!(
+            read_project_text_file_set(&dir).unwrap().version,
+            before.version
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
