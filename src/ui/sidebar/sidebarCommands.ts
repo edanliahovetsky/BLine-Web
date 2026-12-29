@@ -19,6 +19,7 @@ import {
   pathPositionOverrides,
   screenStepToModel,
 } from "../../canvas/geometry";
+import { authoredHeading } from "../../core/model/heading";
 import type { ProjectConfig } from "../../core/model/project";
 import {
   createEventTrigger,
@@ -285,6 +286,16 @@ export function createSplitRangedConstraintCommand(
   };
 }
 
+function headingToSave(
+  elements: readonly PathElement[],
+  index: number,
+): number | null {
+  const heading = getElementHeadingRadians(elements, index);
+  return heading !== null && isEventTrigger(elements[index])
+    ? authoredHeading(heading)
+    : heading;
+}
+
 export function createDefaultElement(
   path: PathModel,
   config: ProjectConfig,
@@ -308,7 +319,7 @@ export function createDefaultElement(
     ghostPose?.rotation_radians ??
     (selectedIndex === null
       ? null
-      : getElementHeadingRadians(path.path_elements, selectedIndex)) ??
+      : headingToSave(path.path_elements, selectedIndex)) ??
     awayFromBlueRadians;
 
   if (resolvedType === "translation") {
@@ -368,7 +379,7 @@ export function createConvertedElement(
     pathPositionOverrides(path),
   );
   const headingRadians =
-    getElementHeadingRadians(path.path_elements, index) ?? awayFromBlueRadians;
+    headingToSave(path.path_elements, index) ?? awayFromBlueRadians;
   const handoffRadius = getExistingHandoffRadius(element);
   const handoffRadiusSource = getHandoffRadiusSource(element) ?? undefined;
   const handoffMode = isWaypoint(element)

@@ -76,6 +76,41 @@ function applyStructureToDocument(
 }
 
 describe("sidebar commands", () => {
+  it("rounds the heading it works out when an event becomes a rotation", () => {
+    const path = createPathModel({
+      path_elements: [
+        createWaypoint(),
+        createEventTrigger({ t_ratio: 0.5, lib_key: "shoot" }),
+        createTranslationTarget({ y_meters: 4 }),
+      ],
+    });
+    const { config } = exampleProject();
+
+    expect(createConvertedElement(path, 1, "rotation")).toMatchObject({
+      rotation_radians: 3.14159,
+    });
+    expect(createDefaultElement(path, config, "rotation", 1)).toMatchObject({
+      rotation_radians: 3.14159,
+    });
+  });
+
+  it("copies a stored heading exactly when a waypoint becomes a rotation", () => {
+    const heading = 0.7854 + 3.14159 - 2 * Math.PI;
+    const path = createPathModel({
+      path_elements: [
+        createWaypoint(),
+        createWaypoint({
+          rotation_target: createRotationTarget({ rotation_radians: heading }),
+        }),
+        createTranslationTarget({ x_meters: -4 }),
+      ],
+    });
+
+    expect(createConvertedElement(path, 1, "rotation")).toMatchObject({
+      rotation_radians: heading,
+    });
+  });
+
   it.each(["progress", "radius", undefined] as const)(
     "preserves handoff mode %s through anchor conversion, history and export",
     (mode) => {
