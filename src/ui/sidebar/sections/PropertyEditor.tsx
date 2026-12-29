@@ -1,4 +1,5 @@
 import { projectEventKeys } from "../../../core/model/eventKeys";
+import { headingFromDegrees } from "../../../core/model/heading";
 import { projectStore } from "../../../state/projectStore";
 import { EventKeyInput } from "../../controls/EventKeyInput";
 import { useEffect, useId, useRef, useState } from "react";
@@ -243,11 +244,11 @@ function BulkPropertyFields({
             updateAll((element) =>
               isWaypoint(element)
                 ? updateWaypoint(element, {
-                    rotation: { rotation_radians: degreesToRadians(value) },
+                    rotation: { rotation_radians: headingFromDegrees(value) },
                   })
                 : isRotationTarget(element)
                   ? updateRotationTarget(element, {
-                      rotation_radians: degreesToRadians(value),
+                      rotation_radians: headingFromDegrees(value),
                     })
                   : element,
             )
@@ -841,7 +842,7 @@ function WaypointFields({
         onChange={(value) =>
           onUpdateElement(
             updateWaypoint(element, {
-              rotation: { rotation_radians: degreesToRadians(value) },
+              rotation: { rotation_radians: headingFromDegrees(value) },
             }),
           )
         }
@@ -905,7 +906,7 @@ function RotationFields({
         onChange={(value) =>
           onUpdateElement(
             updateRotationTarget(element, {
-              rotation_radians: degreesToRadians(value),
+              rotation_radians: headingFromDegrees(value),
             }),
           )
         }
@@ -1063,10 +1064,6 @@ function BooleanField({
 
 function radiansToDegrees(radians: number): number {
   return radians * (180 / Math.PI);
-}
-
-function degreesToRadians(degrees: number): number {
-  return degrees * (Math.PI / 180);
 }
 
 function clamp01(value: number): number {

@@ -1,3 +1,5 @@
+import { headingFromDegrees } from "../model/heading";
+
 export type BuiltInFieldId =
   | "frc2022-rapid-react"
   | "frc2023-charged-up"
@@ -287,7 +289,7 @@ export function fieldCoordinateOffsetYMeters(field: FieldGeometry): number {
 }
 
 export const minimumFieldCoordinateSpanMeters = 0.01;
-export const awayFromBlueRadians = Math.PI;
+export const awayFromBlueRadians = headingFromDegrees(180);
 const savedCoordinatePrecisionMeters = 0.00001;
 
 export function fieldCoordinateOffsetMaximumMeters(

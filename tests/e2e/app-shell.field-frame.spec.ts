@@ -45,6 +45,16 @@ async function anchors(page: Page) {
   });
 }
 
+async function firstHeading(page: Page) {
+  return page.evaluate(async () => {
+    const { projectStore, activePathForProjectStore } = await import(
+      /* @vite-ignore */ "/src/state/projectStore.ts" as string
+    );
+    return activePathForProjectStore(projectStore.getState())?.path
+      .path_elements[0].rotation_target.rotation_radians;
+  });
+}
+
 const converted = [
   [2.57, 1.535],
   [1.27, 0.035],
@@ -113,6 +123,30 @@ test("undo after an edit stops at the converted path", async ({ page }) => {
   await undo.click();
   await expect.poll(() => anchors(page)).toEqual(converted);
   await expect(undo).toBeDisabled();
+});
+
+test("clicking through a converted heading leaves it exact, and typing one rounds it", async ({
+  page,
+}) => {
+  await openWithSavedProject(page);
+  await question(page)
+    .getByRole("radio", { name: /The blue corner/ })
+    .check();
+  await question(page).getByRole("button", { name: "Convert paths" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+
+  await page.getByTestId("path-element-row-0").click();
+  const heading = page.getByLabel("Rotation (deg)");
+  await expect(heading).toHaveValue("-135");
+  await heading.click();
+  await page.getByLabel("X (m)").click();
+  await heading.click();
+  await heading.press("Enter");
+  expect(await firstHeading(page)).toBe(0.7854 - Math.PI);
+
+  await heading.fill("60");
+  await heading.press("Enter");
+  await expect.poll(() => firstHeading(page)).toBe(1.0472);
 });
 
 test("asks before importing one older path into a new project", async ({

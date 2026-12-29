@@ -1,3 +1,4 @@
+import { headingFromDegrees } from "../../core/model/heading";
 import { createProjectConfig } from "../../core/config/projectConfig";
 import {
   createPathModel,
@@ -115,7 +116,7 @@ export function waypoint(x: number, y: number, heading = 180) {
   return createWaypoint({
     translation_target: createTranslationTarget({ x_meters: x, y_meters: y }),
     rotation_target: createRotationTarget({
-      rotation_radians: (heading * Math.PI) / 180,
+      rotation_radians: headingFromDegrees(heading),
       t_ratio: 0,
     }),
   });
@@ -185,7 +186,7 @@ export function createEventsPath() {
     1,
     0,
     createRotationTarget({
-      rotation_radians: -Math.PI / 2,
+      rotation_radians: headingFromDegrees(-90),
       t_ratio: 0.5,
       profiled_rotation: true,
     }),
@@ -209,7 +210,7 @@ export function createMissionPath(broken = false): PathModel {
     path_elements: [
       waypoint(4, 2.5),
       createRotationTarget({
-        rotation_radians: -Math.PI / 2,
+        rotation_radians: headingFromDegrees(-90),
         t_ratio: 0.65,
         profiled_rotation: true,
       }),
@@ -426,7 +427,7 @@ export function demonstrationPaths(kind: TourExperiment): {
     1,
     0,
     createRotationTarget({
-      rotation_radians: -Math.PI / 2,
+      rotation_radians: headingFromDegrees(-90),
       t_ratio: 0.6,
       profiled_rotation: false,
     }),

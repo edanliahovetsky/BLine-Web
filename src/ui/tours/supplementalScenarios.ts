@@ -1,3 +1,4 @@
+import { headingFromDegrees } from "../../core/model/heading";
 import {
   createEventTrigger,
   createPathModel,
@@ -152,7 +153,7 @@ export function createManagementTargets(): LinkedTarget[] {
     kind: "waypoint",
     x_meters: x,
     y_meters: y,
-    rotation_radians: (heading * Math.PI) / 180,
+    rotation_radians: headingFromDegrees(heading),
   }));
 }
 
@@ -282,7 +283,7 @@ export function createPathLinkingTargets(): LinkedTarget[] {
       kind: "waypoint",
       x_meters: pickupHandoff.x_meters,
       y_meters: pickupHandoff.y_meters,
-      rotation_radians: Math.PI,
+      rotation_radians: headingFromDegrees(180),
       locked: false,
     },
   ];

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FieldFrameAnswer } from "../../../src/core/io/fieldFrame";
 import { autoVelocityStatusForPath } from "../../../src/core/constraints/autoVelocityApply";
 import type { Project } from "../../../src/core/model/project";
+import type { PathElementEdit } from "../../../src/core/model/projectPathEdits";
 import {
   browserWebCapabilities,
   tauriCapabilities,
@@ -19,6 +20,10 @@ import {
   restoreAutosaveRecoveryJournal,
   type BrowserRecoveryLockManager,
 } from "../../../src/platform/projectLifecycle";
+import {
+  createProjectStore,
+  type ProjectStore,
+} from "../../../src/state/projectStore";
 import { MemoryStorage } from "../support/browserStorageFakes";
 
 const rebuiltField = { length_meters: 16.54, width_meters: 8.07 };
@@ -299,6 +304,177 @@ describe("unsaved edits left behind by v1.0.0", () => {
     expect(storage.getItem(journalKey)).toBe(saved);
     expect(storage.getItem(recordKey)).toBe(browserStorage[recordKey]);
   });
+});
+
+describe("headings in a converted project", () => {
+  const saved = 3.14159;
+  const exactEnd = saved - Math.PI;
+
+  it("keeps the turn the path file had when the linked target was not rounded", async () => {
+    const { store, files } = await openHalfTurn();
+
+    expect(headingsIn(files())).toEqual([Math.PI, exactEnd]);
+    expect(store.getState().project?.linked_targets).toMatchObject([
+      { rotation_radians: exactEnd },
+    ]);
+  });
+
+  it("rounds only the heading the user changes", async () => {
+    const { store, files } = await openHalfTurn();
+
+    edit(store, {
+      kind: "position",
+      index: 1,
+      position: { x_meters: 1, y_meters: 1 },
+    });
+    await store.getState().saveWorkspace();
+    await store.getState().reloadFromDisk();
+    expect(headingsIn(files())).toEqual([Math.PI, exactEnd]);
+
+    edit(store, { kind: "rotation", index: 0, rotationRadians: Math.PI / 3 });
+    await store.getState().saveWorkspace();
+    expect(headingsIn(files())).toEqual([1.0472, exactEnd]);
+
+    store.getState().undo();
+    await store.getState().saveWorkspace();
+    expect(headingsIn(files())).toEqual([Math.PI, exactEnd]);
+
+    store.getState().redo();
+    await store.getState().saveWorkspace();
+    expect(headingsIn(files())).toEqual([1.0472, exactEnd]);
+  });
+
+  it("rounds a linked heading the same way in every place it is used", async () => {
+    const { store, files } = await openHalfTurn();
+
+    edit(store, { kind: "rotation", index: 1, rotationRadians: Math.PI / 3 });
+    await store.getState().saveWorkspace();
+    await store.getState().reloadFromDisk();
+
+    expect(headingsIn(files())).toEqual([Math.PI, 1.0472]);
+    expect(store.getState().project?.linked_targets).toMatchObject([
+      { rotation_radians: 1.0472 },
+    ]);
+  });
+
+  it("copies an unedited heading exactly", async () => {
+    const { store, files } = await openHalfTurn();
+    const pathId = store.getState().activePathId!;
+
+    store.getState().applyPathStructureEdit({ kind: "duplicate", index: 1 });
+    store.getState().duplicatePath(pathId, "Copy");
+    await store.getState().saveWorkspace();
+
+    const expected = [Math.PI, exactEnd, exactEnd];
+    expect(headingsIn(files())).toEqual(expected);
+    expect(headingsIn(files(), "paths/Copy.json")).toEqual(expected);
+  });
+
+  it("reads headings an archive had not rounded yet as the old path file would have", async () => {
+    const archive = JSON.parse(fixture("archive.json")) as {
+      paths: { path: { path_elements: Record<string, unknown>[] } }[];
+    };
+    archive.paths[0].path.path_elements = halfTurn(Math.PI);
+
+    const { project } = await service(
+      new MemoryStorage(),
+      new ScriptedGate(fromBlueCorner),
+    ).importProjectArchive(null, file("Old.json", JSON.stringify(archive)));
+
+    expect(
+      project.paths[0].path.path_elements.map((element) =>
+        element.type === "waypoint"
+          ? element.rotation_target.rotation_radians
+          : null,
+      ),
+    ).toEqual([Math.PI, exactEnd]);
+  });
+
+  function halfTurn(end: number) {
+    return [0, end].map((rotation_radians, index) => ({
+      type: "waypoint",
+      translation_target: { x_meters: 2 + index * 3, y_meters: 2 },
+      rotation_target: { rotation_radians, profiled_rotation: true },
+    }));
+  }
+
+  async function openHalfTurn() {
+    const record = savedRecord();
+    const storage = savedByV1();
+    storage.setItem(
+      recordKey,
+      JSON.stringify({
+        ...record,
+        files: record.files.map(({ relativePath, text }) => {
+          if (relativePath.startsWith("paths/")) {
+            return {
+              relativePath,
+              text: JSON.stringify({ path_elements: halfTurn(saved) }),
+            };
+          }
+          if (relativePath !== "project.json") return { relativePath, text };
+          const metadata = JSON.parse(text) as {
+            paths: Record<string, unknown>[];
+          };
+          return {
+            relativePath,
+            text: JSON.stringify({
+              ...metadata,
+              paths: metadata.paths.map((path) => ({
+                ...path,
+                editor_metadata: {
+                  linked_targets: [{ element_index: 1, target_id: "score" }],
+                },
+              })),
+              linked_targets: [
+                {
+                  target_id: "score",
+                  display_name: "Score",
+                  kind: "waypoint",
+                  x_meters: 5,
+                  y_meters: 2,
+                  rotation_radians: Math.PI,
+                },
+              ],
+            }),
+          };
+        }),
+      }),
+    );
+    const store = createProjectStore();
+    store
+      .getState()
+      .setProjectIoService(service(storage, new ScriptedGate(fromBlueCorner)));
+    await store.getState().initializeWorkspace();
+    const files = () =>
+      (
+        JSON.parse(storage.getItem(recordKey)!) as {
+          files: { relativePath: string; text: string }[];
+        }
+      ).files;
+    return { store, files };
+  }
+
+  function edit(store: ProjectStore, change: PathElementEdit) {
+    expect(store.getState().applyPathElementEdit(change).status).toBe(
+      "applied",
+    );
+  }
+
+  function headingsIn(
+    files: { relativePath: string; text: string }[],
+    name = "paths/Sample Path.json",
+  ) {
+    const text = files.find(({ relativePath }) => relativePath === name)!.text;
+    const { path_elements } = JSON.parse(text) as {
+      path_elements: {
+        field_center: { rotation_target: { rotation_radians: number } }[];
+      };
+    };
+    return path_elements.field_center.map(
+      ({ rotation_target }) => rotation_target.rotation_radians,
+    );
+  }
 });
 
 const originalAnchors = [

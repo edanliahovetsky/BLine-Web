@@ -12,6 +12,7 @@ import {
 } from "../../../src/core/io/projectSerde";
 import { stringifyBLineJson } from "../../../src/core/io/blineJson";
 import { createProjectConfig } from "../../../src/core/config/projectConfig";
+import { headingFromDegrees } from "../../../src/core/model/heading";
 import type { PathModel } from "../../../src/core/model/path";
 import { simulatePathWithTrace } from "../../../src/core/sim";
 import { shortestAngularDistance } from "../../../src/core/sim/simGeometry";
@@ -25,7 +26,11 @@ const oldField = { length_meters: 16.54, width_meters: 8.07 };
 const withinHeadingTolerance = (content: unknown): unknown =>
   JSON.parse(JSON.stringify(content), (key, value: unknown) =>
     key === "rotation_radians" && typeof value === "number"
-      ? expect.closeTo(value, 4)
+      ? expect.toSatisfy(
+          (actual: number) =>
+            headingGap(actual, value) <=
+            cases.tolerances.converted_heading_radians,
+        )
       : value,
   );
 
@@ -179,7 +184,7 @@ describe("converting documents", () => {
           kind: "waypoint",
           x_meters: 8.27,
           y_meters: 4.035,
-          rotation_radians: -Math.PI / 2,
+          rotation_radians: 1.5708 - Math.PI,
         },
         {
           target_id: "u",
@@ -254,6 +259,39 @@ describe("converting documents", () => {
 });
 
 describe("half turns", () => {
+  test.each(cases.half_turns)("shared case: $name", (entry) => {
+    const tolerance = cases.tolerances.converted_heading_radians;
+    const first = converted([
+      entry.blue_corner.start_radians,
+      entry.blue_corner.end_radians,
+    ]);
+    const second = open(save(open(save(first))));
+
+    for (const path of [first, second]) {
+      const [start, end] = headings(path);
+      expect(
+        headingGap(start, entry.field_center.start_radians),
+      ).toBeLessThanOrEqual(tolerance);
+      expect(
+        headingGap(end, entry.field_center.end_radians),
+      ).toBeLessThanOrEqual(tolerance);
+      expect(direction([start, end])).toBe(Math.sign(entry.turn_degrees));
+    }
+  });
+
+  test("a turn typed in whole degrees is never an exact tie", () => {
+    for (let degrees = -180; degrees <= 180; degrees += 1) {
+      const turn: [number, number] = [
+        headingFromDegrees(degrees),
+        headingFromDegrees(degrees > 0 ? degrees - 180 : degrees + 180),
+      ];
+      expect(
+        Math.PI - Math.abs(shortestAngularDistance(turn[1], turn[0])),
+        `turn from ${degrees}`,
+      ).toBeGreaterThan(1e-7);
+    }
+  });
+
   const turns = Array.from({ length: 360 }, (_, degrees) => {
     const start = degrees > 180 ? degrees - 360 : degrees;
     const end = start > 0 ? start - 180 : start + 180;

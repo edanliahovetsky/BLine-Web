@@ -1,3 +1,4 @@
+import { authoredHeading } from "../core/model/heading";
 import {
   hasAuthoredStart,
   previewStartPose,
@@ -1810,7 +1811,7 @@ export function PathStage({
       )
         commitPreviewStart({
           ...previewStartPose(activePath.path),
-          rotation_radians: nextRadians,
+          rotation_radians: authoredHeading(nextRadians),
         });
       return;
     }

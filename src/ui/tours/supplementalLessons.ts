@@ -1,3 +1,4 @@
+import { headingFromDegrees } from "../../core/model/heading";
 import { getPathElementLinkedTargetId } from "../../core/linkedTargets";
 import {
   createPathModel,
@@ -475,11 +476,15 @@ const definitions: SupplementalTour[] = [
     practicePath: () =>
       createPathModel({
         preview: {
-          start_pose: { x_meters: 6, y_meters: 1.5, rotation_radians: Math.PI },
+          start_pose: {
+            x_meters: 6,
+            y_meters: 1.5,
+            rotation_radians: headingFromDegrees(180),
+          },
         },
         path_elements: [
           createRotationTarget({
-            rotation_radians: -Math.PI / 2,
+            rotation_radians: headingFromDegrees(-90),
             t_ratio: 0.5,
           }),
           createTranslationTarget({ x_meters: 2, y_meters: 0.5 }),

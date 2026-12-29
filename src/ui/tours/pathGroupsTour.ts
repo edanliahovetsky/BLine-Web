@@ -1,3 +1,4 @@
+import { headingFromDegrees } from "../../core/model/heading";
 import {
   createPathModel,
   createRotationTarget,
@@ -34,7 +35,9 @@ export function createPathGroupPracticePaths(): ProjectPath[] {
       path_elements: points.map(([x_meters, y_meters]) =>
         createWaypoint({
           translation_target: createTranslationTarget({ x_meters, y_meters }),
-          rotation_target: createRotationTarget({ rotation_radians: Math.PI }),
+          rotation_target: createRotationTarget({
+            rotation_radians: headingFromDegrees(180),
+          }),
         }),
       ),
     }),

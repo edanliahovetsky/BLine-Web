@@ -1,3 +1,4 @@
+import { authoredHeading, headingFromDegrees } from "../../core/model/heading";
 import { useMemo, useState } from "react";
 import { LinkedTargetsCanvas } from "../../canvas/LinkedTargetsCanvas";
 import { elementColors } from "../../canvas/elementStyle";
@@ -293,9 +294,9 @@ export function LinkedTargetsDialog({
                     y_meters: position.y_meters,
                   })
                 }
-                onRotateTarget={(targetId, rotation_radians) =>
+                onRotateTarget={(targetId, radians) =>
                   projectStore.getState().updateLinkedTarget(targetId, {
-                    rotation_radians,
+                    rotation_radians: authoredHeading(radians),
                   })
                 }
               />
@@ -389,7 +390,7 @@ export function LinkedTargetsDialog({
                       disabled={Boolean(selectedTarget.locked)}
                       onChange={(degrees) =>
                         updateTarget(selectedTarget.target_id, {
-                          rotation_radians: degreesToRadians(degrees),
+                          rotation_radians: headingFromDegrees(degrees),
                         })
                       }
                     />
@@ -544,8 +545,4 @@ function formatLinkedTargetKind(kind: LinkedTargetKind): string {
 
 function radiansToDegrees(radians: number): number {
   return radians * (180 / Math.PI);
-}
-
-function degreesToRadians(degrees: number): number {
-  return degrees * (Math.PI / 180);
 }

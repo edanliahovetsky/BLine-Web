@@ -131,11 +131,16 @@ export function convertEditorProject<T>(
   project: T,
   answer: FieldFrameAnswer,
 ): T {
-  return convertValue(project, { answer, stated: false, mark: false }) as T;
+  return convertValue(project, {
+    answer,
+    stated: false,
+    mark: false,
+    savedByEditor: true,
+  }) as T;
 }
 
 function convertDocument(content: unknown, answer: FieldFrameAnswer): unknown {
-  const visit = { answer, stated: false, mark: true };
+  const visit = { answer, stated: false, mark: true, savedByEditor: false };
   return Array.isArray(content)
     ? { path_elements: convertElements(content, visit) }
     : convertValue(content, visit);
@@ -145,6 +150,7 @@ interface Conversion {
   answer: FieldFrameAnswer;
   stated: boolean;
   mark: boolean;
+  savedByEditor: boolean;
 }
 
 function convertValue(value: unknown, conversion: Conversion): unknown {
@@ -152,9 +158,11 @@ function convertValue(value: unknown, conversion: Conversion): unknown {
     return value.map((entry) => convertValue(entry, conversion));
   }
   if (!isObject(value)) return value;
+  const stated = containerStatesFrame(value);
   const inner = {
     ...conversion,
-    stated: containerStatesFrame(value) ?? conversion.stated,
+    stated: stated ?? conversion.stated,
+    savedByEditor: conversion.savedByEditor || stated !== undefined,
   };
   return Object.fromEntries(
     Object.entries(value).map(([key, entry]) => [
@@ -182,7 +190,7 @@ function convertEntry(
               target.kind === "waypoint"
                 ? { ...target, rotation_radians: target.rotation_radians ?? 0 }
                 : target,
-              conversion.answer,
+              conversion,
             )
           : target,
       );
@@ -192,7 +200,7 @@ function convertEntry(
     }
   }
   if (key === "start_pose" && !conversion.stated && isPositioned(entry)) {
-    return movePose(entry, conversion.answer);
+    return movePose(entry, conversion);
   }
   if (entry === 1 && isFrameVersion(owner, key)) {
     return fieldCenterDocumentVersion;
@@ -202,7 +210,7 @@ function convertEntry(
 
 function convertElements(
   elements: readonly unknown[],
-  { answer, mark }: Conversion,
+  conversion: Conversion,
 ): unknown {
   const converted = elements.map((element) => {
     if (!isObject(element)) return element;
@@ -211,29 +219,30 @@ function convertElements(
         ...element,
         translation_target: movePose(
           withDefaults(element.translation_target, positionDefaults),
-          answer,
+          conversion,
         ),
         rotation_target: movePose(
           withDefaults(element.rotation_target, headingDefaults),
-          answer,
+          conversion,
         ),
       };
     }
     if (element.type === "translation") {
-      return movePose(withDefaults(element, positionDefaults), answer);
+      return movePose(withDefaults(element, positionDefaults), conversion);
     }
     if (element.type === "rotation") {
-      return movePose(withDefaults(element, headingDefaults), answer);
+      return movePose(withDefaults(element, headingDefaults), conversion);
     }
     return element;
   });
-  return mark ? { field_center: converted } : converted;
+  return conversion.mark ? { field_center: converted } : converted;
 }
 
 function movePose(
-  source: Record<string, unknown>,
-  answer: FieldFrameAnswer,
+  original: Record<string, unknown>,
+  { answer, savedByEditor }: Conversion,
 ): Record<string, unknown> {
+  const source = savedByEditor ? withRobotFileHeading(original) : original;
   if (answer.frame === "field-center") return source;
   const moved = fieldCenterPose(poseFrom(source), answer.field);
   const next = { ...source };
@@ -241,6 +250,15 @@ function movePose(
     if (coordinate(source[key]) !== null) next[key] = moved[key];
   }
   return next;
+}
+
+function withRobotFileHeading(
+  source: Record<string, unknown>,
+): Record<string, unknown> {
+  const heading = coordinate(source.rotation_radians);
+  return heading === null
+    ? source
+    : { ...source, rotation_radians: roundToBLinePrecision(heading) };
 }
 
 function visitUnstatedPoses(

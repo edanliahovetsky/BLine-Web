@@ -1,6 +1,9 @@
 .field-frame-dialog {
   width: min(520px, 100%);
 }
+.field-frame-dialog p {
+  margin: 0;
+}
 .field-frame-dialog__choices {
   display: grid;
   gap: 8px;
@@ -32,6 +35,7 @@
   background: var(--bline-accent-soft);
 }
 .field-frame-dialog__choices input {
+  align-self: start;
   margin: 3px 0 0;
   accent-color: var(--bline-accent);
 }
