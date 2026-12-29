@@ -18,7 +18,8 @@
   font-size: 0.75rem;
   font-weight: 550;
 }
-.field-frame-dialog__choices label {
+.field-frame-dialog__choices label,
+.field-frame-dialog__warning {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 11px;
@@ -34,12 +35,14 @@
   border-color: var(--bline-accent);
   background: var(--bline-accent-soft);
 }
-.field-frame-dialog__choices input {
+.field-frame-dialog__choices input,
+.field-frame-dialog__warning input {
   align-self: start;
   margin: 3px 0 0;
   accent-color: var(--bline-accent);
 }
-.field-frame-dialog__choices strong {
+.field-frame-dialog__choices strong,
+.field-frame-dialog__warning strong {
   display: block;
   color: var(--bline-text-primary);
   font-weight: 600;
@@ -72,4 +75,8 @@
 }
 .field-frame-dialog__aside {
   color: var(--bline-text-secondary);
+}
+.field-frame-dialog label.field-frame-dialog__warning {
+  border-color: var(--bline-warning-border);
+  background: var(--bline-warning-surface);
 }

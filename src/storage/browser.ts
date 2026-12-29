@@ -47,7 +47,7 @@ import {
   type LegacyProjectMigrationPreparation,
   type FieldFrameStorageAdapter,
   type OriginalProjectContent,
-  type OriginalProjectCopy,
+  type FieldFrameConversionResult,
   type ReversiblePreparation,
   type WriteResult,
 } from "./adapter";
@@ -450,21 +450,21 @@ export class BrowserStorage
   async convertToFieldCenter(
     storageId: string,
     answer: FieldFrameAnswer,
-  ): Promise<OriginalProjectCopy> {
+  ): Promise<FieldFrameConversionResult> {
     return this.withProjectMutationLock(() => {
       const key = this.storedRecordKey(storageId);
       const original = key ? this.storage.getItem(key) : null;
       if (!key || original === null) throw new ProjectNotFoundError(storageId);
-      if (findUnstatedFieldFrame(this.storedDocuments(storageId))) {
-        const updatedAt = this.now().toISOString();
-        const converted = {
-          ...convertStoredRecord(JSON.parse(original), answer),
-          version: createBrowserVersion(updatedAt),
-          updatedAt,
-        };
-        this.replaceKeepingOriginal(storageId, key, original, converted);
+      if (!findUnstatedFieldFrame(this.storedDocuments(storageId))) {
+        return { converted: false, directoryPath: null };
       }
-      return { directoryPath: null };
+      const updatedAt = this.now().toISOString();
+      this.replaceKeepingOriginal(storageId, key, original, {
+        ...convertStoredRecord(JSON.parse(original), answer),
+        version: createBrowserVersion(updatedAt),
+        updatedAt,
+      });
+      return { converted: true, directoryPath: null };
     });
   }
 
@@ -1185,7 +1185,15 @@ function recordDocuments(rawText: string | null): FieldDocument[] {
     const record = JSON.parse(rawText ?? "null") as Partial<
       StoredProjectFilesRecord & { document: unknown }
     > | null;
-    if (Array.isArray(record?.files)) return readableDocuments(record.files);
+    if (Array.isArray(record?.files)) {
+      return [
+        ...readableDocuments(record.files),
+        {
+          name: "legacy config",
+          content: { config: record.legacyDocument?.config },
+        },
+      ];
+    }
     return record?.document
       ? [{ name: "project", content: record.document }]
       : [];

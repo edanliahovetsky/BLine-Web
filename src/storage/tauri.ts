@@ -25,7 +25,7 @@ import {
 import {
   type FieldAssetPayload,
   type FieldFrameStorageAdapter,
-  type OriginalProjectCopy,
+  type FieldFrameConversionResult,
   type ProjectFolderAdapter,
   type ProjectReadSnapshot,
   type ProjectWorkspaceSummary,
@@ -241,11 +241,14 @@ export class TauriStorage
   async convertToFieldCenter(
     storageId: string,
     answer: FieldFrameAnswer,
-  ): Promise<OriginalProjectCopy> {
+  ): Promise<FieldFrameConversionResult> {
     const stored = await this.invoke<ProjectFileSetPayload>(
       "storage_read_project_files",
       { directoryLocator: storageId },
     );
+    if (!findUnstatedFieldFrame(fileSetDocuments(stored))) {
+      return { converted: false, directoryPath: null };
+    }
     const directoryPath = await this.invoke<string>(
       "storage_preserve_original_project_files",
       { directoryLocator: storageId, expected: stored.version },
@@ -275,7 +278,7 @@ export class TauriStorage
       this.fieldFrameAnswers.delete(stored.directoryLocator);
       throw error;
     }
-    return { directoryPath };
+    return { converted: true, directoryPath };
   }
 
   private fieldFrameAnswer(stored: ProjectFileSetPayload): FieldFrameAnswer {

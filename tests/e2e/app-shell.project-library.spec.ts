@@ -713,6 +713,10 @@ test("browser legacy autos folder import re-exports the clean sidecar tree", asy
     await chooser.setFiles(autosDir);
     const question = page.getByRole("dialog", { name: /Where is X 0, Y 0/ });
     await question.getByRole("radio", { name: /The blue corner/ }).check();
+    await question
+      .getByRole("combobox", { name: "Field they were drawn on" })
+      .click();
+    await page.getByRole("option", { name: "REBUILT 2026" }).click();
     await question.getByRole("button", { name: "Convert paths" }).click();
     await page.getByRole("button", { name: "Done", exact: true }).click();
 

@@ -163,7 +163,8 @@ export interface DamageAwareStorageAdapter extends StorageAdapter {
   ): Promise<WriteResult>;
 }
 
-export interface OriginalProjectCopy {
+export interface FieldFrameConversionResult {
+  converted: boolean;
   directoryPath: string | null;
 }
 
@@ -175,7 +176,7 @@ export interface FieldFrameStorageAdapter extends StorageAdapter {
   convertToFieldCenter(
     storageId: string,
     answer: FieldFrameAnswer,
-  ): Promise<OriginalProjectCopy>;
+  ): Promise<FieldFrameConversionResult>;
   readOriginalProject?(
     storageId: string,
   ): Promise<OriginalProjectContent | null>;

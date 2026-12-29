@@ -1,3 +1,8 @@
+import {
+  createProjectFieldConfig,
+  fieldCoordinateLengthMeters,
+  fieldCoordinateWidthMeters,
+} from "../field/fieldConfig";
 import { roundToBLinePrecision } from "./blineJson";
 
 declare const frameTag: unique symbol;
@@ -30,10 +35,18 @@ export interface UnstatedFrameExample {
   pose: BlueCornerPose;
 }
 
+export interface RecordedField {
+  projectId: string | null;
+  fieldId: string | null;
+  customFields: { id: string; name: string; size: FieldSize }[];
+  gridSize: FieldSize | null;
+}
+
 export interface UnstatedFieldFrame {
   pathCount: number;
   example: UnstatedFrameExample | null;
-  gridSize: FieldSize | null;
+  farthest: { x_meters: number; y_meters: number };
+  recordedField: RecordedField;
 }
 
 export class UnstatedFieldFrameError extends Error {
@@ -94,6 +107,7 @@ export function findUnstatedFieldFrame(
   let found = false;
   let pathCount = 0;
   let example: UnstatedFrameExample | null = null;
+  const farthest = { x_meters: 0, y_meters: 0 };
   for (const { name, content } of documents) {
     visitUnstatedPoses(content, name, false, {
       path: () => {
@@ -102,11 +116,19 @@ export function findUnstatedFieldFrame(
       pose: (pose, owner) => {
         found = true;
         example ??= { name: owner, pose };
+        for (const axis of ["x_meters", "y_meters"] as const) {
+          farthest[axis] = Math.max(farthest[axis], Math.abs(pose[axis]));
+        }
       },
     });
   }
   return found
-    ? { pathCount, example, gridSize: findGridSize(documents) }
+    ? {
+        pathCount,
+        example,
+        farthest,
+        recordedField: findRecordedField(documents),
+      }
     : null;
 }
 
@@ -326,30 +348,47 @@ function visitUnstatedPoses(
   }
 }
 
-function findGridSize(documents: readonly FieldDocument[]): FieldSize | null {
-  const find = (value: unknown): FieldSize | null => {
-    if (Array.isArray(value)) {
-      for (const entry of value) {
-        const size = find(entry);
-        if (size) return size;
-      }
-      return null;
-    }
-    if (!isObject(value)) return null;
-    const grid = value.grid_size_meters;
-    if (
-      isObject(grid) &&
-      typeof grid.length_meters === "number" &&
-      typeof grid.width_meters === "number"
-    ) {
-      return {
-        length_meters: grid.length_meters,
-        width_meters: grid.width_meters,
-      };
-    }
-    return find(Object.values(value));
+function findRecordedField(documents: readonly FieldDocument[]): RecordedField {
+  const recorded: RecordedField = {
+    projectId: null,
+    fieldId: null,
+    customFields: [],
+    gridSize: null,
   };
-  return find(documents.map(({ content }) => content));
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+      return;
+    }
+    if (!isObject(value)) return;
+    recorded.projectId ??= textOrNull(value.project_id);
+    if (isObject(value.field)) {
+      const { field } = value;
+      const { custom_fields, grid_size_meters } =
+        createProjectFieldConfig(field);
+      recorded.fieldId ??= textOrNull(
+        field.selected_field_id ?? field.selectedFieldId,
+      );
+      recorded.gridSize ??= grid_size_meters ?? null;
+      recorded.customFields.push(
+        ...custom_fields.map(({ id, name, geometry }) => ({
+          id,
+          name,
+          size: {
+            length_meters: fieldCoordinateLengthMeters(geometry),
+            width_meters: fieldCoordinateWidthMeters(geometry),
+          },
+        })),
+      );
+    }
+    Object.values(value).forEach(visit);
+  };
+  documents.forEach(({ content }) => visit(content));
+  return recorded;
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
 }
 
 function containerStatesFrame(

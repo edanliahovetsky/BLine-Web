@@ -19,6 +19,10 @@ export function readableDocuments(
   });
 }
 
+export function isReadable(text: string): boolean {
+  return parseOrUndefined(text) !== undefined;
+}
+
 export function convertTextFiles(
   files: readonly ProjectTextFile[],
   answer: FieldFrameAnswer,

@@ -15,6 +15,7 @@ import {
   type FieldFrameConversion,
   type FieldFrameGate,
   type FieldFrameRequest,
+  type ProjectIoWorkspace,
 } from "../../../src/platform/projectIo";
 import {
   createBrowserAutosaveRecoveryJournal,
@@ -91,23 +92,16 @@ describe("opening projects saved by v1.0.0", () => {
     expect(files).toEqual(savedRecord().files);
   });
 
-  it("keeps the first original when a second tab answers later", async () => {
+  it("leaves the project alone when a second tab answers later", async () => {
     const storage = savedByV1();
-    let answerSecondTab!: (answer: FieldFrameAnswer) => void;
-    const secondGate = new ScriptedGate(null);
-    const asked = new Promise<void>((resolve) => {
-      secondGate.ask = async () => {
-        resolve();
-        return new Promise((settle) => (answerSecondTab = settle));
-      };
-    });
-    const secondTab = service(storage, secondGate).initialize();
-    await asked;
+    const second = slowTab(storage);
+    await second.asked;
     await service(storage, new ScriptedGate(fromBlueCorner)).initialize();
 
-    answerSecondTab(fromBlueCorner);
+    second.answer({ frame: "field-center" });
 
-    expect(anchors((await secondTab)?.project)).toEqual(convertedAnchors);
+    expect(anchors((await second.opened)?.project)).toEqual(convertedAnchors);
+    expect(second.gate.conversions).toEqual([]);
     expect(
       storage.getItem(recordKey.replace(":workspace:", ":original:")),
     ).toBe(browserStorage[recordKey]);
@@ -205,9 +199,7 @@ describe("importing files saved by v1.0.0", () => {
     const io = service(new MemoryStorage(), new ScriptedGate(fromBlueCorner));
     const imported = await io.importProjectFolder(
       null,
-      savedRecord().files.map(({ relativePath, text }) =>
-        file(`autos/${relativePath}`, text),
-      ),
+      folderFiles("original-coordinates"),
     );
     expect(anchors(imported.workspace.project)).toEqual(convertedAnchors);
 
@@ -224,6 +216,41 @@ describe("importing files saved by v1.0.0", () => {
     expect(anchors(again.workspace.project)).toEqual(convertedAnchors);
     expect(later.requests).toEqual([]);
   });
+
+  it.each(["pathgroups.json", ".bline-web/state.json"])(
+    "imports a folder whose unused %s cannot be read",
+    async (name) => {
+      const imported = await service(
+        new MemoryStorage(),
+        new ScriptedGate(fromBlueCorner),
+      ).importProjectFolder(null, [
+        ...folderFiles(),
+        file(`autos/${name}`, ""),
+      ]);
+
+      expect(anchors(imported.workspace.project)).toEqual(convertedAnchors);
+    },
+  );
+
+  it.each(["paths/Sample Path.json", "config.json", "project.json"])(
+    "names %s when it cannot be read",
+    async (name) => {
+      const gate = new ScriptedGate(fromBlueCorner);
+      const files = folderFiles().map((entry) =>
+        entry.webkitRelativePath === `autos/${name}`
+          ? file(`autos/${name}`, '{"path_elements": [')
+          : entry,
+      );
+
+      await expect(
+        service(new MemoryStorage(), gate).importProjectFolder(null, files),
+      ).rejects.toMatchObject({
+        name: "ProjectImportValidationError",
+        message: `“${name}” can’t be read. Nothing was imported.`,
+      });
+      expect(gate.requests).toEqual([]);
+    },
+  );
 
   it("converts one path, and exports it so that it imports without a question", async () => {
     const io = service(new MemoryStorage(), new ScriptedGate(fromBlueCorner));
@@ -292,6 +319,24 @@ describe("desktop autos folders saved by v1.0.0", () => {
     expect(
       JSON.parse(folder.text("paths/Sample Path.json")).path_elements,
     ).toHaveProperty("field_center");
+  });
+
+  it("asks with the project's own ID, so its saved field can be found", async () => {
+    const gate = new ScriptedGate(null);
+    await createProjectIoService(tauriCapabilities, {
+      tauri: { invoke: new DesktopFolder(savedRecord().files).invoke },
+      fieldFrameGate: gate,
+    }).initialize();
+
+    expect(gate.requests).toMatchObject([
+      {
+        sourceId: "/team/autos",
+        recordedField: {
+          projectId: browserStorage["bline-web:current-workspace"],
+          fieldId: null,
+        },
+      },
+    ]);
   });
 
   it("asks again after the folder could not be written", async () => {
@@ -374,6 +419,28 @@ describe("unsaved edits left behind by v1.0.0", () => {
       0.7854 + 3.14159 - 2 * Math.PI,
     ]);
     expect(storage.getItem(journalKey)).toBeNull();
+  });
+
+  it("asks about them when the answer given for the project converted nothing", async () => {
+    const storage = savedByV1();
+    await unsavedEdits(storage);
+    const second = slowTab(storage);
+    await second.asked;
+    await service(storage, new ScriptedGate(fromBlueCorner)).initialize();
+    second.answer({ frame: "field-center" });
+    await second.opened;
+
+    await restoreAutosaveRecoveryJournal(second.io, journal(storage));
+
+    expect(second.gate.requests).toMatchObject([
+      { sourceName: "Sample Project (unsaved edits)" },
+    ]);
+    const recovered = (await second.io.listWorkspaces()).find(
+      ({ displayName }) => displayName === "Sample Project (Recovered)",
+    );
+    expect(
+      anchors((await second.io.openWorkspace(recovered!.id))?.project)?.[0],
+    ).toEqual([1.57, 1.535, 0.7854 + 3.14159 - 2 * Math.PI]);
   });
 
   it("keeps them for later when the user picks Not now", async () => {
@@ -635,6 +702,12 @@ function savedByV1(): MemoryStorage {
   return storage;
 }
 
+function folderFiles(folder = "autos"): File[] {
+  return savedRecord().files.map(({ relativePath, text }) =>
+    file(`${folder}/${relativePath}`, text),
+  );
+}
+
 function storedEntries(storage: MemoryStorage): [string, string | null][] {
   return Array.from({ length: storage.length }, (_, index) => {
     const key = storage.key(index)!;
@@ -647,6 +720,29 @@ function fixture(name: string): string {
     new URL(`../../fixtures/field-frame/v1.0.0/${name}`, import.meta.url),
     "utf8",
   );
+}
+
+function slowTab(storage: MemoryStorage) {
+  const gate = new ScriptedGate(fromBlueCorner);
+  const ask = gate.ask.bind(gate);
+  let answer!: (answer: FieldFrameAnswer) => void;
+  let opened!: Promise<ProjectIoWorkspace | null>;
+  const io = service(storage, gate);
+  const asked = new Promise<void>((resolve) => {
+    gate.ask = async () => {
+      gate.ask = ask;
+      resolve();
+      return new Promise((settle) => (answer = settle));
+    };
+    opened = io.initialize();
+  });
+  return {
+    io,
+    gate,
+    asked,
+    opened,
+    answer: (value: FieldFrameAnswer) => answer(value),
+  };
 }
 
 function service(storage: MemoryStorage, fieldFrameGate: FieldFrameGate) {
@@ -729,6 +825,7 @@ class DesktopFolder {
     args?: Record<string, unknown>,
   ): Promise<T> => {
     const summary = {
+      id: "/team/autos",
       directoryLocator: "/team/autos",
       displayName: "autos",
       version: this.version,

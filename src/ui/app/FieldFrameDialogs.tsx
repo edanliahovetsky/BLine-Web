@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import {
   builtInFieldDefinitions,
-  defaultFieldId,
   fieldCoordinateLengthMeters,
   fieldCoordinateWidthMeters,
   resolveUserFieldDefinition,
@@ -11,6 +10,7 @@ import {
   fieldCenterPose,
   type FieldFrameAnswer,
   type FieldSize,
+  type RecordedField,
   type UnstatedFrameExample,
 } from "../../core/io/fieldFrame";
 import type {
@@ -36,16 +36,15 @@ export function FieldFrameQuestionDialog({
   const id = useId();
   const dialogRef = useDialogFocusTrap<HTMLFormElement>();
   const [frame, setFrame] = useState<FieldFrameAnswer["frame"] | null>(null);
-  const fields = drawnFields(fieldBackgrounds, request.gridSize);
-  const [fieldId, setFieldId] = useState(() => {
-    const selected = selectedFieldBackgroundForProject(request.sourceId);
-    return selected && fields.some(({ value }) => value === selected)
-      ? selected
-      : defaultFieldId;
-  });
+  const [keepOffField, setKeepOffField] = useState(false);
+  const fields = drawnFields(fieldBackgrounds, request.recordedField);
+  const [fieldId, setFieldId] = useState(() =>
+    knownField(request.recordedField, fields),
+  );
+  const offField = !fields.some(({ size }) => fitsCentered(request, size));
   const field = fields.find(({ value }) => value === fieldId)?.size;
   const answer: FieldFrameAnswer | null =
-    frame === "field-center"
+    frame === "field-center" && (!offField || keepOffField)
       ? { frame }
       : frame === "blue-corner" && field
         ? { frame, field }
@@ -121,6 +120,7 @@ export function FieldFrameQuestionDialog({
               <DropdownSelectControl
                 ariaLabel="Field they were drawn on"
                 options={fields}
+                placeholder="Choose a field"
                 value={fieldId}
                 onChange={setFieldId}
               />
@@ -132,6 +132,20 @@ export function FieldFrameQuestionDialog({
               instead. In files converted by hand, a 180° turn can go the wrong
               way on red.
             </p>
+          ) : null}
+          {frame === "field-center" && offField ? (
+            <label className="field-frame-dialog__warning">
+              <input
+                type="checkbox"
+                checked={keepOffField}
+                onChange={(event) => setKeepOffField(event.target.checked)}
+              />
+              <span>
+                <strong>Some points would be off the field.</strong>
+                These may still be blue corner numbers. Check this box to keep
+                them anyway.
+              </span>
+            </label>
           ) : null}
           {answer && request.example ? (
             <FrameExample example={request.example} answer={answer} />
@@ -218,6 +232,10 @@ export function FieldFrameNotice({
             </code>
           ) : null}
           <p>
+            <strong>Picked the wrong answer?</strong> Import the original and
+            choose again.
+          </p>
+          <p>
             <strong>Don’t open these files in older editors.</strong> Older
             BLine Web versions and BLine-GUI can show the paths empty, and
             saving there erases them. The robot needs BLine-Lib for 2027.
@@ -266,27 +284,66 @@ function FrameExample({
   );
 }
 
+interface DrawnField {
+  value: string;
+  label: string;
+  size: FieldSize;
+}
+
 function drawnFields(
   fieldBackgrounds: readonly FieldBackgroundEntry[],
-  gridSize: FieldSize | null,
-): { value: string; label: string; size: FieldSize }[] {
-  return [...builtInFieldDefinitions, ...fieldBackgrounds].map(({ id }) => {
-    const { geometry, label } = resolveUserFieldDefinition(
-      id,
-      fieldBackgrounds,
-      gridSize ?? undefined,
-    );
-    const size = {
-      length_meters: fieldCoordinateLengthMeters(geometry),
-      width_meters: fieldCoordinateWidthMeters(geometry),
-    };
-    return {
-      value: id,
-      label: `${label} (${size.length_meters.toFixed(2)} × ${size.width_meters.toFixed(2)} m)`,
-      size,
-    };
-  });
+  { customFields, gridSize }: RecordedField,
+): DrawnField[] {
+  const known = [...builtInFieldDefinitions, ...fieldBackgrounds].map(
+    ({ id }) => {
+      const { geometry, label } = resolveUserFieldDefinition(
+        id,
+        fieldBackgrounds,
+        gridSize ?? undefined,
+      );
+      return {
+        id,
+        name: label,
+        size: {
+          length_meters: fieldCoordinateLengthMeters(geometry),
+          width_meters: fieldCoordinateWidthMeters(geometry),
+        },
+      };
+    },
+  );
+  const recorded = customFields.filter(
+    ({ id }) => !known.some((field) => field.id === id),
+  );
+  return [...recorded, ...known].map(({ id, name, size }) => ({
+    value: id,
+    label: `${name} (${size.length_meters.toFixed(2)} × ${size.width_meters.toFixed(2)} m)`,
+    size,
+  }));
 }
+
+function knownField(
+  { fieldId, projectId }: RecordedField,
+  fields: readonly DrawnField[],
+): string | null {
+  const selected = projectId && selectedFieldBackgroundForProject(projectId);
+  return (
+    [selected, fieldId].find((id) =>
+      fields.some(({ value }) => value === id),
+    ) ?? null
+  );
+}
+
+function fitsCentered(
+  { farthest }: FieldFrameRequest,
+  { length_meters, width_meters }: FieldSize,
+): boolean {
+  return (
+    farthest.x_meters <= length_meters / 2 + offFieldToleranceMeters &&
+    farthest.y_meters <= width_meters / 2 + offFieldToleranceMeters
+  );
+}
+
+const offFieldToleranceMeters = 0.01;
 
 function pathCountLabel(count: number): string {
   if (count === 0) return "Linked targets";

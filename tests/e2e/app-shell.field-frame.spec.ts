@@ -1,30 +1,49 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
-const saved = (name: string) =>
+const saved = (name: string, version = "v1.0.0") =>
   readFileSync(
-    new URL(`../fixtures/field-frame/v1.0.0/${name}`, import.meta.url),
+    new URL(`../fixtures/field-frame/${version}/${name}`, import.meta.url),
     "utf8",
   );
+const beforeV1 = "v0.1.0-alpha.12";
 const browserStorage = JSON.parse(saved("browser-storage.json")) as Record<
   string,
   string
 >;
 const recordKey = `bline-web:workspace:${browserStorage["bline-web:current-workspace"]}`;
 
-async function openWithSavedProject(page: Page) {
+async function openWithSavedProject(page: Page, storage = browserStorage) {
   await page.goto("/");
   await page.evaluate((entries) => {
     localStorage.clear();
     for (const [key, value] of Object.entries(entries)) {
       localStorage.setItem(key, value);
     }
-  }, browserStorage);
+  }, storage);
   await page.reload();
 }
 
 function question(page: Page) {
   return page.getByRole("dialog", { name: /Where is X 0, Y 0/ });
+}
+
+async function chooseBlueCorner(page: Page, field = "REBUILT 2026") {
+  await question(page)
+    .getByRole("radio", { name: /The blue corner/ })
+    .check();
+  await expect(drawnOn(page)).toHaveText("Choose a field");
+  await expect(
+    question(page).getByRole("button", { name: "Convert paths" }),
+  ).toBeDisabled();
+  await drawnOn(page).click();
+  await page.getByRole("option", { name: field }).click();
+}
+
+function drawnOn(page: Page) {
+  return question(page).getByRole("combobox", {
+    name: "Field they were drawn on",
+  });
 }
 
 async function anchors(page: Page) {
@@ -72,7 +91,7 @@ test("converts a project saved by v1.0.0 once and says what changed", async ({
   await expect(
     ask.getByRole("button", { name: "Convert paths" }),
   ).toBeDisabled();
-  await ask.getByRole("radio", { name: /The blue corner/ }).check();
+  await chooseBlueCorner(page);
   await expect(ask).toContainText("X 5.70, Y 2.50, 45°");
   await expect(ask).toContainText("X 2.57, Y 1.54, -135°");
   await ask.getByRole("button", { name: "Convert paths" }).click();
@@ -94,6 +113,99 @@ test("converts a project saved by v1.0.0 once and says what changed", async ({
   await expect.poll(() => anchors(page)).toEqual(converted);
   await expect(question(page)).toHaveCount(0);
   await expect(notice).toHaveCount(0);
+});
+
+test("converts a project from before v1.0.0 with the field it recorded", async ({
+  page,
+}) => {
+  await openWithSavedProject(
+    page,
+    JSON.parse(saved("browser-storage.json", beforeV1)),
+  );
+  await question(page)
+    .getByRole("radio", { name: /The blue corner/ })
+    .check();
+  await expect(drawnOn(page)).toHaveText("Reefscape 2025 (17.55 × 8.05 m)");
+  await question(page).getByRole("button", { name: "Convert paths" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect
+    .poll(async () => (await anchors(page))[0])
+    .toEqual([7.505, 1.99]);
+});
+
+test("offers the custom field an archive from before v1.0.0 recorded", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import / Export" }).click();
+  const choosing = page.waitForEvent("filechooser");
+  await page
+    .getByRole("menuitem", { name: "Import Project Archive..." })
+    .click();
+  await (
+    await choosing
+  ).setFiles({
+    name: "Shop.bline-project.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(saved("archive-custom-field.json", beforeV1)),
+  });
+  await question(page)
+    .getByRole("radio", { name: /The blue corner/ })
+    .check();
+  await expect(drawnOn(page)).toHaveText("Shop half field (12.00 × 8.00 m)");
+  await expect(question(page)).toContainText("X 4.73, Y 1.97, 180°");
+});
+
+test("finds the field a desktop folder was drawn on by its project, not its location", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByTestId("start-center")).toBeVisible();
+  await page.evaluate(async () => {
+    const { rememberSelectedFieldBackground } = await import(
+      /* @vite-ignore */ "/src/userData/index.ts" as string
+    );
+    const { fieldFrameStore } = await import(
+      /* @vite-ignore */ "/src/state/fieldFrameStore.ts" as string
+    );
+    rememberSelectedFieldBackground("team-project", "frc2025-reefscape");
+    void fieldFrameStore.getState().ask({
+      sourceId: "/robot/src/main/deploy/autos",
+      sourceName: "autos",
+      pathCount: 1,
+      example: null,
+      farthest: { x_meters: 1, y_meters: 1 },
+      recordedField: {
+        projectId: "team-project",
+        fieldId: null,
+        customFields: [],
+        gridSize: null,
+      },
+    });
+  });
+  await question(page)
+    .getByRole("radio", { name: /The blue corner/ })
+    .check();
+  await expect(drawnOn(page)).toHaveText("Reefscape 2025 (17.55 × 8.05 m)");
+});
+
+test("asks again before keeping numbers that would be off the field", async ({
+  page,
+}) => {
+  await openWithSavedProject(page);
+  const keep = question(page).getByRole("button", { name: "Keep numbers" });
+  await question(page)
+    .getByRole("radio", { name: /The center of the field/ })
+    .check();
+  await expect(keep).toBeDisabled();
+  await question(page)
+    .getByRole("checkbox", { name: /Some points would be off the field/ })
+    .check();
+  await keep.click();
+  await expect(
+    page.getByRole("dialog", { name: "1 path marked as 2027" }),
+  ).toContainText("Picked the wrong answer? Import the original");
 });
 
 test("leaves a project alone when the user picks Not now", async ({ page }) => {
@@ -120,9 +232,7 @@ test("says so when the browser has no room to convert, then converts once it doe
   });
   await openWithSavedProject(page);
   const convert = async () => {
-    await question(page)
-      .getByRole("radio", { name: /The blue corner/ })
-      .check();
+    await chooseBlueCorner(page);
     await question(page).getByRole("button", { name: "Convert paths" }).click();
   };
   await convert();
@@ -144,9 +254,7 @@ test("says so when the browser has no room to convert, then converts once it doe
 
 test("undo after an edit stops at the converted path", async ({ page }) => {
   await openWithSavedProject(page);
-  await question(page)
-    .getByRole("radio", { name: /The blue corner/ })
-    .check();
+  await chooseBlueCorner(page);
   await question(page).getByRole("button", { name: "Convert paths" }).click();
   await page.getByRole("button", { name: "Done", exact: true }).click();
   const undo = page.getByRole("button", { name: "Undo", exact: true });
@@ -165,9 +273,7 @@ test("clicking through a converted heading leaves it exact, and typing one round
   page,
 }) => {
   await openWithSavedProject(page);
-  await question(page)
-    .getByRole("radio", { name: /The blue corner/ })
-    .check();
+  await chooseBlueCorner(page);
   await question(page).getByRole("button", { name: "Convert paths" }).click();
   await page.getByRole("button", { name: "Done", exact: true }).click();
 
@@ -196,6 +302,7 @@ test("asks before importing one older path into a new project", async ({
     .getByRole("radio", { name: /The center/ })
     .check();
   await expect(question(page)).toContainText("Still have the original files?");
+  await question(page).getByRole("checkbox").check();
   await question(page).getByRole("button", { name: "Keep numbers" }).click();
   await expect(
     page.getByRole("dialog", { name: "1 path marked as 2027" }),
@@ -213,9 +320,7 @@ test("asks before importing one older path into a new project", async ({
     mimeType: "application/json",
     buffer: Buffer.from(saved("path.json")),
   });
-  await question(page)
-    .getByRole("radio", { name: /The blue corner/ })
-    .check();
+  await chooseBlueCorner(page);
   await question(page).getByRole("button", { name: "Convert paths" }).click();
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByTestId("current-path-status")).toContainText("Older");

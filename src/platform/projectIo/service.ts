@@ -7,6 +7,7 @@ import {
   type FieldFrameAnswer,
 } from "../../core/io/fieldFrame";
 import {
+  isReadable,
   markOnly,
   openInFieldCenter,
   readableDocuments,
@@ -530,13 +531,15 @@ export class StorageProjectIoService implements ProjectIoService {
     options: ProjectImportOptions = {},
   ): Promise<CommittedProjectImportResult> {
     const folderFiles = await readProjectFolderDocuments(files);
-    const parsedDocuments = readableDocuments(folderFiles);
-    if (parsedDocuments.length < folderFiles.length) {
-      await deserializeBLineProjectFolder(files);
+    const unreadable = folderFiles.find(({ text }) => !isReadable(text));
+    if (unreadable) {
+      throw new ProjectImportValidationError(
+        `“${unreadable.autosPath}” can’t be read. Nothing was imported.`,
+      );
     }
     const { documents, conversion, answer } = await this.askAboutImport(
       files[0]?.webkitRelativePath.split("/")[0] || "Autos folder",
-      parsedDocuments,
+      readableDocuments(folderFiles),
     );
     const imported = await openInFieldCenter(
       documents,
@@ -658,15 +661,14 @@ export class StorageProjectIoService implements ProjectIoService {
     const unstated = findUnstatedFieldFrame([
       { name: project.display_name, content: project },
     ]);
-    const request = {
-      ...(unstated ?? { pathCount: 0, example: null, gridSize: null }),
-      sourceId: `recovered:${project.project_id}`,
-      sourceName: `${project.display_name} (unsaved edits)`,
-    };
     const answer = !unstated
       ? markOnly
       : (converted?.answer ??
-        (await this.fieldFrameGate?.ask(request)) ??
+        (await this.fieldFrameGate?.ask({
+          ...unstated,
+          sourceId: `recovered:${project.project_id}`,
+          sourceName: `${project.display_name} (unsaved edits)`,
+        })) ??
         null);
     if (!answer) return null;
     const currentVersion = converted
@@ -708,11 +710,12 @@ export class StorageProjectIoService implements ProjectIoService {
       )?.version;
       const answer = await this.fieldFrameGate.ask(request);
       if (!answer) return null;
-      const { directoryPath } = await this.storage
+      const { converted, directoryPath } = await this.storage
         .convertToFieldCenter(storageId, answer)
         .catch((cause: unknown) => {
           throw new FieldFrameConversionError(request.sourceName, cause);
         });
+      if (!converted) return open();
       this.convertedVersions.set(storageId, { version, answer });
       const opened = await open();
       this.fieldFrameGate.converted({

@@ -129,22 +129,27 @@ export function serializeBLineProjectFolder(
 
 export async function readProjectFolderDocuments(
   files: readonly ProjectFolderImportFile[],
-): Promise<ProjectTextFile[]> {
+): Promise<(ProjectTextFile & { autosPath: string })[]> {
+  const records = createImportRecords(files);
+  const documents = records.some(({ autosPath }) =>
+    /^project\.json$/i.test(autosPath),
+  )
+    ? projectDocuments
+    : legacyProjectDocuments;
   return Promise.all(
-    createImportRecords(files)
-      .filter(({ autosPath }) => isProjectFolderDocument(autosPath))
-      .map(async ({ file, rawPath }) => ({
+    records
+      .filter(({ autosPath }) => documents.test(autosPath))
+      .map(async ({ file, rawPath, autosPath }) => ({
         relativePath: rawPath,
+        autosPath,
         text: await file.text(),
       })),
   );
 }
 
-function isProjectFolderDocument(autosPath: string): boolean {
-  return /^(config\.json|project\.json|pathgroups\.json|paths\/[^/]+\.json|\.bline-web\/(state|path-metadata|field-assets)\.json)$/i.test(
-    autosPath,
-  );
-}
+const projectDocuments = /^((config|project)\.json|paths\/[^/]+\.json)$/i;
+const legacyProjectDocuments =
+  /^((config|pathgroups)\.json|paths\/[^/]+\.json|\.bline-web\/(state|path-metadata|field-assets)\.json)$/i;
 
 export async function deserializeBLineProjectFolder(
   files: readonly ProjectFolderImportFile[],
@@ -178,8 +183,7 @@ export async function deserializeBLineProjectFolder(
   if (projectRecord) {
     const projectFiles = await Promise.all(
       records.flatMap((record) =>
-        /^(config|project)\.json$/i.test(record.autosPath) ||
-        /^paths\/[^/]+\.json$/i.test(record.autosPath)
+        projectDocuments.test(record.autosPath)
           ? [
               record.file.text().then(
                 (text): ProjectTextFile => ({
