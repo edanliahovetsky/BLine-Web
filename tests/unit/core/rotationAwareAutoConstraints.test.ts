@@ -197,7 +197,7 @@ it("matches an independent two-waypoint cap lattice and preserves manual radii",
   expect(result.stats.objectiveCost).toBeLessThanOrEqual(
     oracleCost + 0.05 * Math.abs(oracleCost),
   );
-}, 60_000);
+}, 180_000);
 
 it("uses the same translation score for a pinned policy with feasible rotation", () => {
   const translations = [

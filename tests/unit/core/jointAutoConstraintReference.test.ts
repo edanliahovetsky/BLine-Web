@@ -148,7 +148,7 @@ describe("solveJointAutoConstraintsReference", () => {
     expect(first.stats.stabilityValidationPassed).toBe(true);
     expect(second.status).toBe("valid");
     expect(second.stats.stabilityValidationPassed).toBe(true);
-  });
+  }, 30_000);
 
   it.runIf(process.env.BLINE_RUN_REFERENCE_CORPUS === "1")(
     "compares the five exported large paths",

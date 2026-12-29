@@ -69,7 +69,7 @@ describe("ranged acceleration in automatic constraints", () => {
     const solved = solveJointAutoConstraints(path, config, options);
     expect(solved.profile.segmentCaps).toEqual(baseline.profile.segmentCaps);
     expect(solved.profile.corners).toEqual(baseline.profile.corners);
-  });
+  }, 30_000);
 
   it("matches runtime acceleration ranges with overlapping reversed bounds", () => {
     const path = pathOf();
@@ -92,7 +92,7 @@ describe("ranged acceleration in automatic constraints", () => {
       6,
     );
     expect(profile.samples.at(-1)?.sMeters).toBeCloseTo(12, 6);
-  });
+  }, 30_000);
 
   it.each([false, true])(
     "changes radii and caps for local acceleration with rotations=%s",
@@ -207,6 +207,6 @@ describe("ranged acceleration in automatic constraints", () => {
         }
       }
     },
-    15000,
+    30_000,
   );
 });

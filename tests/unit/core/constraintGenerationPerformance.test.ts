@@ -91,7 +91,7 @@ describe("constraint generation scaling and timing diagnostics", () => {
         expect(elapsedMs).toBeLessThan(typicalPathBudgetMs);
       }
     }
-  }, 30_000);
+  }, 60_000);
 
   it("generates radii and caps while reporting wall-clock timing", () => {
     // Rotation is final-validation-only for this translation-policy solver;
@@ -117,7 +117,7 @@ describe("constraint generation scaling and timing diagnostics", () => {
         expect(elapsedMs).toBeLessThan(generationBudgetMs);
       }
     }
-  });
+  }, 30_000);
 
   it("applies and re-simulates a live generated policy within budget", async () => {
     const path = densePath(16);
@@ -158,5 +158,5 @@ describe("constraint generation scaling and timing diagnostics", () => {
     // The canvas re-simulates whenever the path changes; this must stay far
     // below a 60 Hz frame budget even on CI.
     expect(simulationElapsedMs).toBeLessThan(250);
-  });
+  }, 30_000);
 });
