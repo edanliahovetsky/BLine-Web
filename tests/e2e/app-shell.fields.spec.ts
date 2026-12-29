@@ -190,13 +190,17 @@ test("uploads and restores a custom field image from Settings", async ({
   await page.getByRole("menuitem", { name: "Export Path..." }).click();
   await expect.poll(() => savedFileCount(page)).toBe(1);
   const exportedPath = JSON.parse((await savedFile(page, 0)).text) as {
-    path_elements: Array<{
-      translation_target?: { x_meters: number; y_meters: number };
-    }>;
+    path_elements: {
+      field_center: Array<{
+        translation_target?: { x_meters: number; y_meters: number };
+      }>;
+    };
   };
-  expect(exportedPath.path_elements[0]?.translation_target).toMatchObject({
-    x_meters: 5.7,
-    y_meters: 2.5,
+  expect(
+    exportedPath.path_elements.field_center[0]?.translation_target,
+  ).toMatchObject({
+    x_meters: 2.57,
+    y_meters: 1.535,
   });
 
   // Offscreen elements have no canvas-edge indicator or substitute node.

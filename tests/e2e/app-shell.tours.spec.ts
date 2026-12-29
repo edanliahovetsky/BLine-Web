@@ -656,7 +656,7 @@ test("moves rotation targets, tests both heading modes, and shows the fast-turn 
   expect(fast.path_elements).toHaveLength(3);
   expect(fast.path_elements[1]).toMatchObject({
     type: "rotation",
-    rotation_radians: Math.PI,
+    rotation_radians: 0,
     t_ratio: 0.5,
   });
   expect(fast.ranged_constraints[0].value).toBe(6);
@@ -884,10 +884,12 @@ test("discards a lesson folder choice after the lesson exits @webkit-canvas", as
     await writeFile(
       join(folder, "paths", "late-choice.json"),
       JSON.stringify({
-        path_elements: [
-          { type: "translation", x_meters: 1, y_meters: 2 },
-          { type: "translation", x_meters: 3, y_meters: 4 },
-        ],
+        path_elements: {
+          field_center: [
+            { type: "translation", x_meters: 1, y_meters: 2 },
+            { type: "translation", x_meters: 3, y_meters: 4 },
+          ],
+        },
       }),
     );
     await openLesson(page, "Importing and Exporting");

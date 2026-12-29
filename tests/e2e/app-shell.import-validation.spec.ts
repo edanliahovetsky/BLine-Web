@@ -32,18 +32,22 @@ async function importJson(
 
 function archive(name: string, projectId?: string) {
   return {
-    bline_project_schema_version: 1,
+    bline_project_schema_version: 2,
     ...(projectId ? { project_id: projectId, display_name: name } : {}),
     config: {},
-    paths: [
-      {
-        file_name: `${name}.json`,
-        display_name: name,
-        path: {
-          path_elements: [{ type: "translation", x_meters: 1, y_meters: 2 }],
+    paths: {
+      field_center: [
+        {
+          file_name: `${name}.json`,
+          display_name: name,
+          path: {
+            path_elements: {
+              field_center: [{ type: "translation", x_meters: 1, y_meters: 2 }],
+            },
+          },
         },
-      },
-    ],
+      ],
+    },
   };
 }
 
@@ -164,8 +168,8 @@ test("reimports an edited archive by replacement, or keeps a separate copy", asy
     "Current Path: Competition",
   );
   const updated = structuredClone(original);
-  updated.paths[0].display_name = "Updated path";
-  updated.paths[0].path.path_elements[0].x_meters = 7.25;
+  updated.paths.field_center[0].display_name = "Updated path";
+  updated.paths.field_center[0].path.path_elements.field_center[0].x_meters = 7.25;
   await importJson(page, "Archive", updated);
   const dialog = page.getByRole("dialog", {
     name: "Project already saved",
@@ -247,8 +251,8 @@ test("round-trips an updated autos folder into both original and separate browse
       "Current Path: Opening Move",
     );
     const changed = structuredClone(source);
-    changed.paths[0].display_name = "Changed in second tab";
-    changed.paths[0].path.path_elements[0].x_meters = 7.25;
+    changed.paths.field_center[0].display_name = "Changed in second tab";
+    changed.paths.field_center[0].path.path_elements.field_center[0].x_meters = 7.25;
     await writeFolder(changed);
     for (const target of [page, second]) {
       await importFolder(target);

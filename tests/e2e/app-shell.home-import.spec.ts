@@ -73,10 +73,12 @@ test("imports an autos folder from Home @webkit-canvas", async ({ page }) => {
     await writeFile(
       join(folder, "paths", "opening_move.json"),
       JSON.stringify({
-        path_elements: [
-          { type: "translation", x_meters: 1, y_meters: 2 },
-          { type: "translation", x_meters: 3, y_meters: 4 },
-        ],
+        path_elements: {
+          field_center: [
+            { type: "translation", x_meters: 1, y_meters: 2 },
+            { type: "translation", x_meters: 3, y_meters: 4 },
+          ],
+        },
       }),
     );
     await page.goto("/");

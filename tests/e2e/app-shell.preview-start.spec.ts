@@ -34,7 +34,9 @@ test("ghost starts at the canvas center, uses waypoint drag/rotation and survive
       description: "Single destination fixture",
       apply: () => ({
         ...path,
-        path_elements: [createTranslationTarget({ x_meters: 12, y_meters: 5 })],
+        path_elements: [
+          createTranslationTarget({ x_meters: -3.73, y_meters: -0.965 }),
+        ],
         constraints: [],
         preview: undefined,
       }),

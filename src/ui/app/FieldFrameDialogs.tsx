@@ -305,6 +305,9 @@ function poseLabel(pose: {
 }
 
 function fixed(value: number, digits: number): string {
-  const text = value.toFixed(digits);
+  const scale = 10 ** digits;
+  const rounded =
+    (Math.sign(value) * Math.round(Math.abs(value) * scale)) / scale;
+  const text = rounded.toFixed(digits);
   return Number(text) === 0 ? text.replace("-", "") : text;
 }
