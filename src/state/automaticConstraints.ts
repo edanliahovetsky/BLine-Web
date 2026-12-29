@@ -168,6 +168,7 @@ export function startAutomaticConstraintSync(
   let timer: ReturnType<typeof setTimeout> | null = null;
   let nextToken = 1;
   let currentToken = 0;
+  let waiting: SyncCandidate | null = null;
   let disposed = false;
   const lastAppliedUnstampedTokens = new Map<string, string>();
   const pendingInitialGenerationPathIds = new Set<string>();
@@ -186,6 +187,7 @@ export function startAutomaticConstraintSync(
   };
   const invalidate = () => {
     currentToken = nextToken++;
+    waiting = null;
     cancelTimer();
   };
 
@@ -196,6 +198,11 @@ export function startAutomaticConstraintSync(
       !syncCandidateIsCurrent(projects, candidate) ||
       !status.getState().autoSyncEnabled
     ) {
+      settle();
+      return;
+    }
+    if (status.getState().held) {
+      waiting = candidate;
       settle();
       return;
     }
@@ -212,6 +219,10 @@ export function startAutomaticConstraintSync(
           !status.getState().autoSyncEnabled ||
           !syncCandidateIsCurrent(projects, candidate)
         ) {
+          return;
+        }
+        if (status.getState().held) {
+          waiting = candidate;
           return;
         }
 
@@ -395,6 +406,10 @@ export function startAutomaticConstraintSync(
     runSource = state.runSource;
     if (toggleChanged || manualChanged) {
       evaluate(true);
+    } else if (waiting && !state.held) {
+      const candidate = waiting;
+      waiting = null;
+      run(candidate);
     }
   });
 

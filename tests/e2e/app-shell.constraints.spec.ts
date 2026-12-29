@@ -602,9 +602,11 @@ test("automatically syncs added, edited, and removed acceleration ranges", async
   await acceleration
     .getByTestId(/^constraint-range-max_acceleration_meters_per_sec2-\d+$/)
     .click();
-  await expectAutomaticRefresh(() =>
-    acceleration.getByLabel(/^Constraint \d+ value$/).fill("3"),
-  );
+  await expectAutomaticRefresh(async () => {
+    const value = acceleration.getByLabel(/^Constraint \d+ value$/);
+    await value.fill("3");
+    await value.press("Enter");
+  });
   await expect(acceleration.getByLabel(/^Constraint \d+ value$/)).toHaveValue(
     "3",
   );
@@ -677,7 +679,9 @@ test("uses edited local acceleration to regenerate radii and speeds", async ({
   await acceleration
     .getByTestId(/^constraint-range-max_acceleration_meters_per_sec2-\d+$/)
     .click();
-  await acceleration.getByLabel(/^Constraint \d+ value$/).fill("2");
+  const value = acceleration.getByLabel(/^Constraint \d+ value$/);
+  await value.fill("2");
+  await value.press("Enter");
   const tab = page.getByRole("tab", { name: "Constraints", exact: true });
   await expect(tab).toHaveClass(/is-optimizing/);
   await expect(tab).not.toHaveClass(/is-optimizing/);
@@ -1107,7 +1111,7 @@ test("pins and releases handoff radii around the optimizer", async ({
   await generatedChip.click();
   await mode.getByRole("button", { name: "Auto" }).click();
   await expect(generatedChip).toHaveClass(/handoff-radius-chip--auto/);
-  await expect(page.getByLabel("Handoff distance 3 (m)")).toBeDisabled();
+  await expect(page.getByLabel("Handoff distance 3 (m)")).toBeEnabled();
 
   await expect(generate).toBeEnabled();
   await generate.click();
@@ -1122,7 +1126,7 @@ test("pins and releases handoff radii around the optimizer", async ({
   await pinnedChip.click();
   await mode.getByRole("button", { name: "Auto" }).click();
   await expect(pinnedChip).toHaveClass(/handoff-radius-chip--auto/);
-  await expect(page.getByLabel("Handoff distance 2 (m)")).toBeDisabled();
+  await expect(page.getByLabel("Handoff distance 2 (m)")).toBeEnabled();
 
   await generate.click();
   await expect(pinnedChip).toHaveClass(/handoff-radius-chip--auto/);

@@ -87,6 +87,7 @@ import {
 import { writeProjectFolder } from "./projectFolderExport";
 import { CommandPalette, ShortcutHelpDialog } from "./CommandPalette";
 import { useDialogFocusTrap } from "./useDialogFocusTrap";
+import { useEditingPanel } from "./useEditingPanel";
 import { StartCenter } from "./StartCenter";
 import { OfflineIndicator } from "./OfflineIndicator";
 import { registerOfflineApp } from "../../platform/offline";
@@ -2224,6 +2225,7 @@ export function AppShell() {
     ...toolCommands,
   ];
 
+  const inEditingPanel = useEditingPanel();
   const handleShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (
       event.defaultPrevented ||
@@ -2296,7 +2298,8 @@ export function AppShell() {
       return;
     }
 
-    if (showHome || runShortcut("editor")) {
+    const typingInPanel = inEditingPanel.current;
+    if (showHome || (!typingInPanel && runShortcut("editor"))) {
       return;
     }
 
@@ -2304,6 +2307,13 @@ export function AppShell() {
       event.preventDefault();
       setActiveTool("select");
       setCurveToolSession(null);
+      return;
+    }
+
+    if (typingInPanel) {
+      if (event.key === "Backspace") {
+        event.preventDefault();
+      }
       return;
     }
 

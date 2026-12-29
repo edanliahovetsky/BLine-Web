@@ -103,6 +103,7 @@ export function PropertyEditor({
       <div
         className="property-editor"
         data-testid="property-editor"
+        data-editing-panel
         data-tour="element-properties"
         data-tour-edit-count={tourEditCount}
         aria-label={
@@ -673,6 +674,7 @@ function LinkedTargetMenu({
               ref={menuPanelRef}
               style={menuPosition}
               className="linked-element-menu__panel"
+              data-editing-panel
               data-tour="element-link-menu"
               role="group"
               aria-label="Linked element actions"

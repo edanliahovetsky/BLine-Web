@@ -256,12 +256,14 @@ export function NumberStepperControl({
   const [draftValue, setDraftValue] = useState(formattedValue);
   const [editing, setEditing] = useState(false);
   const skipBlurCommitRef = useRef(false);
+  const focusedDraftRef = useRef<string | null>(null);
+  const committedDraftRef = useRef<string | null>(null);
   const inputValue = editing && !disabled ? draftValue : formattedValue;
   const draftNumber = parseDraftNumber(inputValue);
   const ariaValueNow = draftNumber ?? value ?? undefined;
 
   const applyStep = (direction: 1 | -1) => {
-    const baseValue = parseDraftNumber(draftValue) ?? value ?? 0;
+    const baseValue = draftNumber ?? value ?? 0;
     const nextValue = stepNumber(
       baseValue,
       step,
@@ -270,11 +272,14 @@ export function NumberStepperControl({
       max,
       precision,
     );
-    setDraftValue(formatNumericValue(nextValue, precision));
+    const nextDraft = formatNumericValue(nextValue, precision);
+    committedDraftRef.current = nextDraft;
+    setDraftValue(nextDraft);
     onChange(nextValue);
   };
 
   const commitDraft = (draft: string) => {
+    if (draft === committedDraftRef.current) return;
     const parsed = parseDraftNumber(draft);
 
     if (parsed === null) {
@@ -355,10 +360,12 @@ export function NumberStepperControl({
           setDraftValue(nextDraft);
 
           if (parsed !== null) {
+            committedDraftRef.current = nextDraft;
             onChange(
               clampToBounds(roundToPrecision(parsed, precision), min, max),
             );
           } else if (allowEmpty && nextDraft.trim() === "") {
+            committedDraftRef.current = nextDraft;
             onChange(null);
           }
         }}
@@ -368,11 +375,15 @@ export function NumberStepperControl({
             skipBlurCommitRef.current = false;
             return;
           }
-          commitDraft(draftValue);
+          if (draftValue !== focusedDraftRef.current) {
+            commitDraft(draftValue);
+          }
         }}
         onFocus={() => {
           setEditing(true);
           setDraftValue(formattedValue);
+          focusedDraftRef.current = formattedValue;
+          committedDraftRef.current = null;
         }}
         onKeyDown={handleKeyDown}
       />

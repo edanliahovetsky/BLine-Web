@@ -296,6 +296,11 @@ export function ConstraintEditor({
   // The background sync and the Generate button drive the same optimizer, so
   // the card locks for either.
   const autoVelocityRunning = manualRunActive || syncPhase === "running";
+  const runSource = useStoreSelector(
+    autoVelocityStore,
+    (state) => state.runSource,
+  );
+  const valueLocked = manualRunActive || runSource === "manual";
 
   useEffect(() => {
     onDialogOpenChange?.(popoutKey !== null);
@@ -496,6 +501,7 @@ export function ConstraintEditor({
             selectedByKey={visibleSelectedByKey}
             autoSettings={autoSettings}
             autoVelocityRunning={autoVelocityRunning}
+            valueLocked={valueLocked}
             runAutoVelocityTask={runAutoVelocityTask}
             onGenerateAutoVelocity={generateAutoVelocity}
             onSelect={setSelectedForKey}
@@ -526,6 +532,7 @@ export function ConstraintEditor({
                     selectedIndex={visibleSelectedByKey[key] ?? null}
                     autoSettings={autoSettings}
                     autoVelocityRunning={autoVelocityRunning}
+                    valueLocked={valueLocked}
                     runAutoVelocityTask={runAutoVelocityTask}
                     onGenerateAutoVelocity={generateAutoVelocity}
                     onSelect={(index) => setSelectedForKey(key, index)}
@@ -683,6 +690,7 @@ function AutoConstraintLedgerCard({
   selectedIndex,
   autoSettings,
   autoVelocityRunning,
+  valueLocked,
   runAutoVelocityTask,
   onGenerateAutoVelocity,
   onSelect,
@@ -693,6 +701,7 @@ function AutoConstraintLedgerCard({
   selectedIndex: number | null;
   autoSettings: AutoVelocitySettings;
   autoVelocityRunning: boolean;
+  valueLocked: boolean;
   runAutoVelocityTask: AutoVelocityTaskRunner;
   onGenerateAutoVelocity(): void;
   onSelect: (index: number) => void;
@@ -998,6 +1007,7 @@ function AutoConstraintLedgerCard({
             config={config}
             chips={selectedChips}
             autoVelocityRunning={autoVelocityRunning}
+            valueLocked={valueLocked}
             onClearSelection={() => {
               setRadiusSelectionState({
                 anchorIndex: null,
@@ -1014,6 +1024,7 @@ function AutoConstraintLedgerCard({
             config={config}
             chip={selectedChip}
             disabled={autoVelocityRunning}
+            valueLocked={valueLocked}
           />
         )
       ) : activeType === "velocity" ? (
@@ -1026,6 +1037,7 @@ function AutoConstraintLedgerCard({
             allEntries={entries}
             autoSettings={autoSettings}
             autoVelocityRunning={autoVelocityRunning}
+            valueLocked={valueLocked}
             runAutoVelocityTask={runAutoVelocityTask}
             onClearSelection={() => {
               setVelocitySelectionState({
@@ -1047,6 +1059,7 @@ function AutoConstraintLedgerCard({
             autoStatus={autoStatus}
             autoSettings={autoSettings}
             autoVelocityRunning={autoVelocityRunning}
+            valueLocked={valueLocked}
             runAutoVelocityTask={runAutoVelocityTask}
             onSelect={(index) => selectVelocityEntry(index)}
             onOpenPopout={onOpenPopout}
@@ -1240,12 +1253,14 @@ function HandoffRadiusBulkControls({
   config,
   chips,
   autoVelocityRunning,
+  valueLocked,
   onClearSelection,
 }: {
   path: PathModel;
   config: ProjectConfig;
   chips: readonly HandoffRadiusChip[];
   autoVelocityRunning: boolean;
+  valueLocked: boolean;
   onClearSelection(): void;
 }) {
   const modes = new Set(chips.map((chip) => chip.state));
@@ -1266,6 +1281,7 @@ function HandoffRadiusBulkControls({
     <div
       className="handoff-bulk-controls"
       data-testid="handoff-radius-bulk-detail"
+      data-editing-panel="constraints"
     >
       <div className="handoff-bulk-controls__summary">
         <p className="bulk-selection-summary">{chips.length} radii selected</p>
@@ -1297,7 +1313,7 @@ function HandoffRadiusBulkControls({
               value={commonValue}
               step={handoffRadiusStep}
               min={0}
-              disabled={autoVelocityRunning}
+              disabled={valueLocked}
               onChange={(value) => {
                 if (value !== null) {
                   pinHandoffRadii(chips, value);
@@ -1326,6 +1342,7 @@ function ConstraintPopout({
   selectedByKey,
   autoSettings,
   autoVelocityRunning,
+  valueLocked,
   runAutoVelocityTask,
   onGenerateAutoVelocity,
   onSelect,
@@ -1337,6 +1354,7 @@ function ConstraintPopout({
   selectedByKey: Partial<Record<RangedConstraintKey, number>>;
   autoSettings: AutoVelocitySettings;
   autoVelocityRunning: boolean;
+  valueLocked: boolean;
   runAutoVelocityTask: AutoVelocityTaskRunner;
   onGenerateAutoVelocity(): void;
   onSelect: (key: RangedConstraintKey, index: number) => void;
@@ -1480,6 +1498,7 @@ function ConstraintPopout({
             selectedIndex={selectedByKey[constraintKey] ?? null}
             autoSettings={autoSettings}
             autoVelocityRunning={autoVelocityRunning}
+            valueLocked={valueLocked}
             runAutoVelocityTask={runAutoVelocityTask}
             onGenerateAutoVelocity={onGenerateAutoVelocity}
             onSelect={(index) => onSelect(constraintKey, index)}
@@ -1497,6 +1516,7 @@ function PopoutConstraintPanel({
   selectedIndex,
   autoSettings,
   autoVelocityRunning,
+  valueLocked,
   runAutoVelocityTask,
   onGenerateAutoVelocity,
   onSelect,
@@ -1507,6 +1527,7 @@ function PopoutConstraintPanel({
   selectedIndex: number | null;
   autoSettings: AutoVelocitySettings;
   autoVelocityRunning: boolean;
+  valueLocked: boolean;
   runAutoVelocityTask: AutoVelocityTaskRunner;
   onGenerateAutoVelocity(): void;
   onSelect: (index: number) => void;
@@ -1643,6 +1664,7 @@ function PopoutConstraintPanel({
         autoStatus={autoStatus}
         autoSettings={autoSettings}
         autoVelocityRunning={autoVelocityRunning}
+        valueLocked={valueLocked}
         runAutoVelocityTask={runAutoVelocityTask}
         onSelect={onSelect}
         compact={false}
@@ -2328,12 +2350,14 @@ type BulkRangedConstraintControlsProps = {
       constraintKey: typeof autoVelocityKey;
       autoSettings: AutoVelocitySettings;
       autoVelocityRunning: boolean;
+      valueLocked: boolean;
       runAutoVelocityTask: AutoVelocityTaskRunner;
     }
   | {
       constraintKey: NonAutoRangedConstraintKey;
       autoSettings?: never;
       autoVelocityRunning?: never;
+      valueLocked?: never;
       runAutoVelocityTask?: never;
     }
 );
@@ -2367,6 +2391,7 @@ function BulkRangedConstraintControls(
     <div
       className="ranged-constraint-controls"
       data-testid={`ranged-constraint-bulk-${constraintKey}`}
+      data-editing-panel="constraints"
       data-ranged-constraint-key={constraintKey}
     >
       <div className="ranged-constraint-controls__fields">
@@ -2403,8 +2428,7 @@ function BulkRangedConstraintControls(
               min={meta.min}
               max={meta.max}
               disabled={
-                props.constraintKey === autoVelocityKey &&
-                props.autoVelocityRunning
+                props.constraintKey === autoVelocityKey && props.valueLocked
               }
               onChange={(value) => {
                 if (value !== null) {
@@ -2445,6 +2469,7 @@ function RangedConstraintControls({
   autoStatus,
   autoSettings,
   autoVelocityRunning = false,
+  valueLocked = false,
   runAutoVelocityTask,
   onSelect,
   onOpenPopout,
@@ -2458,6 +2483,7 @@ function RangedConstraintControls({
   autoStatus?: AutoVelocityStatus | null;
   autoSettings?: AutoVelocitySettings;
   autoVelocityRunning?: boolean;
+  valueLocked?: boolean;
   runAutoVelocityTask?: AutoVelocityTaskRunner;
   onSelect: (index: number) => void;
   onOpenPopout?(trigger: HTMLButtonElement): void;
@@ -2497,6 +2523,7 @@ function RangedConstraintControls({
       }
       data-testid={rowTestId}
       data-ranged-constraint-selection={constraintSelectionToken}
+      data-editing-panel="constraints"
       data-tour-velocity-edit-count={tourEditCount}
     >
       <div className="ranged-constraint-controls__fields">
@@ -2544,7 +2571,7 @@ function RangedConstraintControls({
                   min={meta.min}
                   max={meta.max}
                   disabled={
-                    !constraint || (showAutoVelocityMode && autoVelocityRunning)
+                    !constraint || (showAutoVelocityMode && valueLocked)
                   }
                   onChange={(value) => {
                     if (!entry || !constraint) {
@@ -2738,7 +2765,7 @@ function ScalarConstraintRow({
     currentValue ?? defaultFor(path, config, constraintKey, meta.defaultValue);
 
   return (
-    <div className="scalar-constraint-row">
+    <div className="scalar-constraint-row" data-editing-panel="constraints">
       <label className="scalar-constraint-row__label">
         <span>{meta.label}</span>
       </label>
