@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   # Never interrupt packaging/publishing a promoted candidate.
   cancel-in-progress: ${{ github.ref != 'refs/heads/web-beta' && github.ref != 'refs/heads/web-deploy' }}
 
@@ -56,6 +56,12 @@ jobs:
 
       - name: Parity harness
         run: npm run parity
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: App starts
+        run: npm run test:e2e -- tests/e2e/app-shell.startup-layout.spec.ts --project=chromium --workers=1 -g "starts new users in a focused start center"
 
   app:
     name: App, Offline, and Tauri

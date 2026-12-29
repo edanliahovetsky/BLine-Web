@@ -12,22 +12,35 @@ All work goes through `dev`:
 | `web-deploy` | Tested stable release                     | [bline.run](https://bline.run/) and draft release downloads              |
 | `bline-2027` | Archive of earlier 2027 preview work      | Does not deploy the editor                                               |
 
-Start each change from `dev` and open its pull request into `dev`. `main` moves
-only when a tested `dev` commit becomes a stable release. Do not merge, rename or
-delete `bline-2027`; bring parts of it into `dev` as small pull requests.
+Start each change from `dev` and open its pull request into `dev`. GitHub selects
+`main` by default, so choose `dev`. If you change the target later, close and
+reopen the pull request to rerun the checks.
 
-Pull requests into `dev` run the quick checks on Linux. They leave out the
-browser, offline, BLine-Lib IO, optimizer corpus, Rust and desktop checks. Run
-the full suite on any pushed branch with:
+`main` moves only when a tested `dev` commit becomes a stable release. Do not
+merge, rename or delete `bline-2027`; bring parts of it into `dev` as small pull
+requests.
+
+Pull requests into `dev` run quick checks on Linux: release metadata, format,
+lint, types and build, unit tests, parity, and whether the app starts in Chromium.
+They leave out the full browser suite and the offline, BLine-Lib IO, optimizer
+corpus, Rust and desktop checks.
+
+Run the full suite when a change touches something the quick checks leave out.
+This needs write access to the repository, and the branch must include the current
+`ci.yml`:
 
 ```sh
 gh workflow run ci.yml --ref <branch>
 ```
 
-Run it when a change touches something the quick checks leave out. Always run it
-on the exact `dev` commit you plan to release, and wait for it to pass before
-promoting that commit. Pushing to `web-beta` or `web-deploy` runs it again before
-the draft release is prepared, but the website updates without waiting for it.
+Results appear in the Actions tab, not on the pull request. If your pull request
+comes from a fork, ask a maintainer to push its commit to a branch here and run
+the suite.
+
+Before every release, run the full suite on `dev`. Promote only after it passes,
+and only if the run's commit is the commit you are releasing. Pushing to
+`web-beta` or `web-deploy` runs the suite again before the draft release is
+prepared, but the website updates without waiting for it.
 
 Promote an exact tested candidate to its publishing branch only when a release
 is intended. A push to `web-deploy` or `web-beta` updates the corresponding
