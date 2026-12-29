@@ -458,6 +458,34 @@ describe("a late final turn", () => {
     },
   );
 
+  it.each([
+    [4.5, 12, 720, 1500, 1.9],
+    [3.5, 4, 270, 400, 3.42],
+  ])(
+    "keeps a faster corner that has the turn done on arrival (%s m/s robot)",
+    (maxSpeed, maxAcceleration, maxOmegaDeg, maxAlphaDeg, previousTimeS) => {
+      const corner = createPathModel({
+        path_elements: [
+          [0, 0, 0],
+          [2, 0, Math.PI / 2],
+          [3, 1.5, -Math.PI / 2],
+        ].map(([x_meters, y_meters, rotation_radians]) =>
+          createWaypoint({
+            translation_target: createTranslationTarget({ x_meters, y_meters }),
+            rotation_target: createRotationTarget({ rotation_radians }),
+          }),
+        ),
+      });
+      const { simulation } = run(corner, {
+        default_max_velocity_meters_per_sec: maxSpeed,
+        default_max_acceleration_meters_per_sec2: maxAcceleration,
+        default_max_velocity_deg_per_sec: maxOmegaDeg,
+        default_max_acceleration_deg_per_sec2: maxAlphaDeg,
+      });
+      expect(simulation.total_time_s).toBeLessThanOrEqual(previousTimeS + 0.02);
+    },
+  );
+
   it("treats a repeated final heading as one turn", () => {
     const end = halfTurn(4).path_elements[1]!;
     const start = halfTurn(4).path_elements[0]!;

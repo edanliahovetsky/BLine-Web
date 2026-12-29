@@ -1326,6 +1326,20 @@ function needsRuntimeConstraintValidation(
   return false;
 }
 
+function memoizeCandidates<T>(
+  evaluate: (values: readonly number[], stable: boolean) => T,
+): (values: readonly number[], stable: boolean) => T {
+  const results = new Map<string, T>();
+  return (values, stable) => {
+    const key = `${stable}:${values.join(",")}`;
+    const known = results.get(key);
+    if (known !== undefined) return known;
+    const result = evaluate(values, stable);
+    results.set(key, result);
+    return result;
+  };
+}
+
 /**
  * Validate saved ranges at nominal and reduced acceleration across timesteps.
  * Rotation uses kinematic feasibility; preview controller error stays diagnostic.
@@ -1407,10 +1421,8 @@ function solveRuntimeValidatedConstraints(
     length: 0,
   };
   let genericEvaluations = 0;
-  const search = searchRotationConstraints(
-    variables,
-    seed,
-    (values, stable) => {
+  const evaluate = memoizeCandidates(
+    (values: readonly number[], stable: boolean) => {
       const caps = new Map(problem.canonicalCaps);
       ordinals.forEach((ordinal, i) => caps.set(ordinal, values[i]!));
       caps.set(
@@ -1616,6 +1628,10 @@ function solveRuntimeValidatedConstraints(
           translationViolation,
           violation,
           timeS,
+          finishTimeS: simulation.total_time_s,
+          turnsAfterArrival: rotation.some(
+            (target) => target.turnAfterArrivalS > 0,
+          ),
           rotation,
           evaluation: { ...evaluation, reachedEnd, totalTimeS: timeS, trace },
         };
@@ -1663,13 +1679,42 @@ function solveRuntimeValidatedConstraints(
         ),
         violation: Math.max(...results.map((result) => result.violation)),
         objectiveCost,
+        turnsAfterArrival: results.some(
+          (result) => result.feasible && result.turnsAfterArrival,
+        ),
+        finishTimeS: primary.finishTimeS,
         primaryPassed: primary.feasible,
         path: candidatePath,
         profile,
       };
     },
   );
-  const winner = search.result;
+  let finalTurnChangesSearch = false;
+  const search = searchRotationConstraints(
+    variables,
+    seed,
+    (values, stable) => {
+      const result = evaluate(values, stable);
+      finalTurnChangesSearch ||= result.turnsAfterArrival;
+      return result;
+    },
+  );
+  const turnedOnArrival = finalTurnChangesSearch
+    ? searchRotationConstraints(variables, seed, (values, stable) => {
+        const result = evaluate(values, stable);
+        return {
+          ...result,
+          feasible: result.feasible && !result.turnsAfterArrival,
+        };
+      })
+    : null;
+  const winner =
+    turnedOnArrival &&
+    turnedOnArrival.result.finishTimeS < search.result.finishTimeS &&
+    turnedOnArrival.result.translationFeasible &&
+    (turnedOnArrival.result.feasible || !search.result.feasible)
+      ? turnedOnArrival.result
+      : search.result;
   return {
     path: winner.path,
     profile: winner.profile,
@@ -1680,9 +1725,14 @@ function solveRuntimeValidatedConstraints(
         : "best-effort",
     stats: {
       algorithm: "interactive",
-      evaluations: search.evaluations + (baseline?.stats?.evaluations ?? 0),
+      evaluations:
+        search.evaluations +
+        (turnedOnArrival?.evaluations ?? 0) +
+        (baseline?.stats?.evaluations ?? 0),
       evaluationBudget:
-        search.budget + (baseline?.stats?.evaluationBudget ?? 0),
+        search.budget +
+        (turnedOnArrival?.budget ?? 0) +
+        (baseline?.stats?.evaluationBudget ?? 0),
       searchableBlocks: variables.length,
       cacheHits: baseline?.stats?.cacheHits ?? 0,
       genericEvaluations:
